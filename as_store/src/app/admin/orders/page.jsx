@@ -9,6 +9,7 @@ import { useSelection } from '@/components/admin/useSelection.js'
 import { adminApi } from '@/lib/adminApi'
 import { ORDER_STATUSES, statusMeta, money, orderDate, orderTotal, paymentLabel } from '@/lib/orders'
 import { formatQty } from '@/store/cartSlice'
+import { orderWhatsAppText, whatsappWebUrl } from '@/lib/orderMessage'
 
 export default function OrdersAdmin() {
   const qc = useQueryClient()
@@ -260,8 +261,50 @@ function OrderModal({ id, onClose }) {
               {order.notes && <p className="mt-1 text-admin-text/50">“{order.notes}”</p>}
             </div>
           </div>
+
+          <OrderWhatsApp order={order} />
         </div>
       )}
     </Modal>
+  )
+}
+
+// The order as the team's WhatsApp group reads it, sent by hand from the
+// admin's own WhatsApp: "Send on WhatsApp" opens WhatsApp Web with the message
+// filled in (it asks which chat), "Copy" is for pasting into a tab that is
+// already open. Nothing is sent by the store itself.
+function OrderWhatsApp({ order }) {
+  const toast = useToast()
+  const text = orderWhatsAppText(order)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('Copied — paste it in the WhatsApp group')
+    } catch {
+      toast.error('Could not copy — select the message below and copy it')
+    }
+  }
+  return (
+    <div>
+      <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-admin-text/45">Send to the team</h4>
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={whatsappWebUrl(text)}
+          // A named tab, so sending the next order reuses the same WhatsApp Web tab.
+          target="whatsapp-web"
+          rel="noreferrer"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#117A4C] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#0D6A41] active:scale-[.98]"
+        >
+          <Icon name="whatsapp" className="h-4 w-4" />
+          Send on WhatsApp
+        </a>
+        <Button variant="secondary" onClick={copy}>
+          Copy message
+        </Button>
+      </div>
+      <pre className="mt-3 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-admin-bg p-3 font-sans text-xs leading-relaxed text-admin-text/75">
+        {text}
+      </pre>
+    </div>
   )
 }

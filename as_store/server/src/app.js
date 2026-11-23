@@ -631,6 +631,8 @@ const orderItemJson = (r) => ({
   // totals a bag, and print as "× 7.50" on the invoice.
   qty: Number(r.qty),
   image: r.image || "",
+  // Only where the query joined products (loadOrderDetail); '' otherwise.
+  slug: r.product_slug || "",
 });
 
 const orderJson = (r) => ({
@@ -683,8 +685,12 @@ async function loadOrderDetail(id) {
     [id],
   );
   if (!rows[0]) return null;
+  // The product's slug rides along so the admin can link each line to its page
+  // (the order's WhatsApp summary). LEFT JOIN: a deleted product keeps its line.
   const { rows: items } = await query(
-    `SELECT * FROM order_items WHERE order_id = $1 ORDER BY id`,
+    `SELECT oi.*, p.slug AS product_slug
+       FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+      WHERE oi.order_id = $1 ORDER BY oi.id`,
     [id],
   );
   return { ...orderJson(rows[0]), items: items.map(orderItemJson) };
