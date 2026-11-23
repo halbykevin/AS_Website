@@ -16,6 +16,7 @@ import { whatsappEnabled, sendTemplate } from './whatsapp.js'
 import { mailEnabled, sendPredictionEmail, sendContactEmail } from './mailer.js'
 import { imageResizer } from './images.js'
 import { rebuildOnContentChange } from './rebuild.js'
+import { christmasJson, christmasValue } from './christmas.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'))
@@ -72,6 +73,8 @@ const settingsJson = (r) => ({
   ticketingUrl: r.ticketing_url || '',
   // The app's store listings; '' = that download badge is hidden.
   appStoreUrl: r.app_store_url || '', playStoreUrl: r.play_store_url || '',
+  // The Christmas dress-up, with `active` decided here from its date window.
+  christmas: christmasJson(r.christmas),
   published: r.published,
 })
 const serviceJson = (r) => ({ id: r.id, title: r.title, description: r.description, icon: r.icon, sort: r.sort })
@@ -230,6 +233,7 @@ app.put('/api/settings', requireAuth, ah(async (req, res) => {
        ticketing_whatsapp_number=COALESCE($34, ticketing_whatsapp_number),
        app_store_url=COALESCE($35, app_store_url), play_store_url=COALESCE($36, play_store_url),
        booking_fee=COALESCE($37, booking_fee),
+       christmas=COALESCE($38::jsonb, christmas),
        updated_at=now()
      WHERE id = 1 RETURNING *`,
     [
@@ -257,6 +261,9 @@ app.put('/api/settings', requireAuth, ah(async (req, res) => {
       b.bookingFee == null || b.bookingFee === '' || !Number.isFinite(Number(b.bookingFee))
         ? null
         : Math.min(1000, Math.max(0, Math.round(Number(b.bookingFee) * 100) / 100)),
+      // Absent = keep it, like the fields above: a stale admin tab must not
+      // switch Christmas off by saving everything else.
+      christmasValue(b.christmas),
     ]
   )
   res.json(settingsJson(rows[0]))

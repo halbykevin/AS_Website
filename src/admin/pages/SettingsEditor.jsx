@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { adminApi } from '../../lib/api.js'
 import {
-  Card, Field, TextInput, TextArea, Toggle, Banner,
+  Card, Field, TextInput, TextArea, Toggle, Banner, Select,
   PageHeader, SegmentedControl, SaveBar,
 } from '../ui.jsx'
+import { TONES } from '../../lib/christmas.js'
 
 const SECTIONS = [
   { value: 'publish', label: 'Publish' },
@@ -14,7 +15,21 @@ const SECTIONS = [
   { value: 'contact', label: 'Contact' },
   { value: 'store', label: 'AS Store' },
   { value: 'app', label: 'Mobile app' },
+  { value: 'christmas', label: 'Christmas' },
 ]
+
+// The shop's calendar — the one the API judges the Christmas dates by.
+const beirutToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Beirut', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+const fmtDay = (d) =>
+  d ? new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''
+function christmasStatus(c) {
+  if (!c?.enabled) return { kind: 'info', text: 'Off — the site is dressed as usual.' }
+  const today = beirutToday()
+  if (c.start && today < c.start) return { kind: 'info', text: `Scheduled — starts ${fmtDay(c.start)}.` }
+  if (c.end && today > c.end) return { kind: 'info', text: `The season ended on ${fmtDay(c.end)}.` }
+  return { kind: 'success', text: c.end ? `Live now, until ${fmtDay(c.end)}.` : 'Live now, until switched off.' }
+}
 
 const empty = {
   brandName: '', legalName: '', tagline: '', logoUrl: '', logoSize: 48, logoSizeDesktop: 72, faviconUrl: '',
@@ -27,6 +42,9 @@ const empty = {
   storeTitle: '', storeEyebrow: '', storeDescription: '', storeUrl: '',
   ticketingUrl: '',
   appStoreUrl: '', playStoreUrl: '',
+  // The API sends the whole shape with defaults filled in; null = an API that
+  // predates it, and saving null leaves the column alone.
+  christmas: null,
   published: false,
 }
 
@@ -63,6 +81,7 @@ export default function SettingsEditor() {
           storeDescription: s.storeDescription || '', storeUrl: s.storeUrl || '',
           ticketingUrl: s.ticketingUrl || '',
           appStoreUrl: s.appStoreUrl || '', playStoreUrl: s.playStoreUrl || '',
+          christmas: s.christmas || null,
           published: Boolean(s.published),
         })
       }
@@ -330,7 +349,90 @@ export default function SettingsEditor() {
       </Card>
       )}
 
+      {section === 'christmas' && <ChristmasCard value={form.christmas} onChange={(v) => setForm((f) => ({ ...f, christmas: v }))} />}
+
       <SaveBar saving={saving} message="Edits across all tabs are saved together." />
     </form>
+  )
+}
+
+// Site Settings -> Christmas. The API validates and fills in defaults
+// (server/src/christmas.js); this only presents the fields.
+function ChristmasCard({ value, onChange }) {
+  if (!value) {
+    return (
+      <Card title="Christmas">
+        <Banner kind="info">The API on the server predates Christmas — deploy it to edit the season here.</Banner>
+      </Card>
+    )
+  }
+  const c = value
+  const set = (k) => (e) => onChange({ ...c, [k]: e.target.value })
+  const flag = (k) => (v) => onChange({ ...c, [k]: v })
+  const greet = (k) => (e) => onChange({ ...c, greeting: { ...c.greeting, [k]: e.target.value } })
+  const status = christmasStatus(c)
+
+  return (
+    <Card title="Christmas">
+      <div className="space-y-4">
+        <Banner kind={status.kind}>{status.text}</Banner>
+        <Toggle
+          checked={c.enabled}
+          onChange={flag('enabled')}
+          label={c.enabled ? 'Christmas is on' : 'Christmas is off'}
+          description="Lights under the menu, snow in What We Do, the AS Store panel wrapped like a present, a label on the events panel, a festive search box and a greeting above the footer. Switches itself on and off on the dates below (Beirut time). The AS Store has its own switch in its admin."
+        />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="From" hint="Blank = as soon as it is on.">
+            <TextInput type="date" value={c.start || ''} onChange={set('start')} />
+          </Field>
+          <Field label="Until (inclusive)" hint="Blank = until switched off.">
+            <TextInput type="date" value={c.end || ''} onChange={set('end')} />
+          </Field>
+          <Field label="Colour" hint="Behind the greeting and the events label.">
+            <div className="flex items-center gap-2">
+              <span className="h-10 w-10 shrink-0 rounded-lg ring-1 ring-black/10" style={{ background: TONES[c.tone] || TONES.evergreen }} />
+              <Select value={c.tone} onChange={set('tone')}>
+                <option value="evergreen">Evergreen (recommended)</option>
+                <option value="red">Deep red</option>
+                <option value="dark">Dark</option>
+              </Select>
+            </div>
+          </Field>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Toggle checked={c.lights} onChange={flag('lights')} label="String lights" description="Hanging under the menu bar, on every page." />
+          <Toggle checked={c.snow} onChange={flag('snow')} label="Falling snow" description="In the What We Do panel and the popup." />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Field label="Search box prompt">
+            <TextInput value={c.searchPlaceholder} onChange={set('searchPlaceholder')} placeholder="Search for a Christmas gift…" />
+          </Field>
+          <Field label="AS Store panel ribbon">
+            <TextInput value={c.storeLabel} onChange={set('storeLabel')} placeholder="Christmas gift picks" />
+          </Field>
+          <Field label="Events panel label" hint="Hidden on phones, where the strip is too short.">
+            <TextInput value={c.eventsLabel} onChange={set('eventsLabel')} placeholder="Christmas & New Year shows" />
+          </Field>
+        </div>
+        <Toggle
+          checked={c.greeting?.enabled}
+          onChange={(v) => onChange({ ...c, greeting: { ...c.greeting, enabled: v } })}
+          label="Greeting above the footer"
+          description="A band in the season's colour with the AS bauble."
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Greeting">
+            <TextInput value={c.greeting?.heading || ''} onChange={greet('heading')} placeholder="Season’s greetings from AS Company" />
+          </Field>
+          <Field label="Line under it">
+            <TextArea value={c.greeting?.body || ''} onChange={greet('body')} rows={2} />
+          </Field>
+        </div>
+        <p className="text-xs text-as-charcoal/50">
+          A popup with no picture gets the Christmas artwork automatically while the season is on.
+        </p>
+      </div>
+    </Card>
   )
 }

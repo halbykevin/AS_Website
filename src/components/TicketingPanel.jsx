@@ -1,6 +1,8 @@
 import EventsLink, { eventsHref } from './EventsLink.jsx'
 import BannerCta from './BannerCta.jsx'
 import { useContent } from '../store/content.jsx'
+import { christmasOf } from '../lib/christmas.js'
+import { Snowflake } from './christmas/Decor.jsx'
 
 // The events panel on the homepage: the AS Ticketing Hub logo, and nothing
 // else. Tapping it opens the ticketing platform (settings.ticketingUrl, or
@@ -16,7 +18,10 @@ import { useContent } from '../store/content.jsx'
 // desktop bento cell's height instead of imposing its own ratio.
 export default function TicketingPanel({ height, fill = false }) {
   const ratio = Number(height) > 0 ? Number(height) : 6
-  const { ticketingUrl } = useContent()
+  const content = useContent()
+  const { ticketingUrl } = content
+  // Christmas: a label in the season's colour and two gold snowflakes.
+  const xmas = christmasOf(content)
 
   return (
     <section aria-label="Events" className={`relative w-full ${fill ? 'h-full' : ''}`}>
@@ -34,11 +39,27 @@ export default function TicketingPanel({ height, fill = false }) {
           src="/as-ticketing-hub-logo.png"
           alt="AS Ticketing Hub"
           // The panel is short and wide, the lockup is tall — so height is what
-          // constrains it. Cap both so it never touches the rounded corners.
-          className="max-h-[72%] w-auto max-w-[62%] object-contain transition-transform duration-500 group-hover:scale-[1.03]"
+          // constrains it. Cap both so it never touches the rounded corners —
+          // and a little lower at Christmas, so the label clears it.
+          className={`${xmas?.eventsLabel ? 'max-h-[72%] sm:max-h-[62%]' : 'max-h-[72%]'} w-auto max-w-[62%] object-contain transition-transform duration-500 group-hover:scale-[1.03]`}
           // It is the largest thing above the fold on the homepage.
           fetchpriority="high"
         />
+        {xmas && (
+          <>
+            <Snowflake className="absolute bottom-4 left-5 h-7 w-7 sm:bottom-6 sm:left-6 sm:h-10 sm:w-10" />
+            <Snowflake className="absolute bottom-6 right-6 hidden h-6 w-6 sm:block" />
+            {/* Phones: the strip is too short to carry a label beside the logo. */}
+            {xmas.eventsLabel && (
+              <span
+                className="absolute left-5 top-5 hidden rounded-full px-3 py-1.5 text-xs font-semibold sm:inline-flex"
+                style={{ background: xmas.color, color: '#FBF7F0' }}
+              >
+                {xmas.eventsLabel}
+              </span>
+            )}
+          </>
+        )}
       </EventsLink>
 
       {/* Says outright where the panel goes — the twin of the store banner's

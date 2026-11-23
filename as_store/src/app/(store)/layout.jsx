@@ -1,5 +1,6 @@
 import Nav from '@/components/Nav.jsx'
 import Footer from '@/components/Footer.jsx'
+import ChristmasGreeting from '@/components/christmas/ChristmasGreeting.jsx'
 import CartDrawer from '@/components/CartDrawer.jsx'
 import StorePopup from '@/components/StorePopup.jsx'
 import ChatWidget from '@/components/ChatWidget.jsx'
@@ -47,6 +48,7 @@ export default async function StoreLayout({ children }) {
       <div className="flex min-h-screen flex-col overflow-x-clip">
         <Nav settings={settings} categories={categories} />
         <main className="flex-1">{children}</main>
+        <ChristmasGreeting settings={settings} />
         <Footer settings={settings} />
         <CartDrawer whatsapp={settings?.contact?.whatsapp} />
         <StorePopup />

@@ -195,6 +195,28 @@ ALTER TABLE settings ADD COLUMN IF NOT EXISTS opening_hours JSONB DEFAULT
 UPDATE settings SET contact_address = 'Kferhata, Zgharta, North Lebanon'
  WHERE id = 1 AND contact_address = 'Zgharta, Lebanon';
 
+-- --- Christmas --------------------------------------------------------------
+-- The storefront's seasonal dress-up: on/off, a date window (Beirut), the
+-- colour, the decorations and the wording. Edited at /admin/settings ->
+-- Christmas; shape and defaults in server/src/christmas.js, which also decides
+-- `active` from the window, so the season switches itself on and off.
+--
+-- Seeded once, on the run that creates the column, with the 2026 season the
+-- owner approved on 2026-11-23 (live straight away, through Armenian Christmas
+-- on 6 January) — never again, so switching it off in the admin stays off.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_name = 'settings' AND column_name = 'christmas') THEN
+    ALTER TABLE settings ADD COLUMN christmas JSONB DEFAULT '{}'::jsonb;
+    UPDATE settings
+       SET christmas = '{"enabled": true, "start": "2026-11-23", "end": "2027-01-07",
+                         "greeting": {"enabled": true, "heading": "Merry Christmas & a happy 2027",
+                                      "body": "From everyone at AS Store."}}'::jsonb
+     WHERE id = 1;
+  END IF;
+END $$;
+
 -- --- Content pages ---------------------------------------------------------
 CREATE TABLE IF NOT EXISTS pages (
   id         SERIAL PRIMARY KEY,

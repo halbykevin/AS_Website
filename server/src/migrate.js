@@ -393,6 +393,24 @@ BEGIN
     UPDATE settings SET play_store_url = 'https://play.google.com/store/apps/details?id=lb.com.as.company' WHERE id = 1;
   END IF;
 END $$;
+-- The Christmas dress-up (lights under the nav, snow, the store panel wrapped
+-- like a present, a greeting above the footer): on/off, a date window
+-- (Beirut), colour and wording. Shape, defaults and the window check live in
+-- src/christmas.js. Seeded once, on the run that creates the column, with the
+-- 2026 season the owner approved on 2026-11-23 (live straight away, through
+-- Armenian Christmas on 6 January) — never again, so "off" in the admin stays off.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                 WHERE table_name = 'settings' AND column_name = 'christmas') THEN
+    ALTER TABLE settings ADD COLUMN christmas JSONB DEFAULT '{}'::jsonb;
+    UPDATE settings
+       SET christmas = '{"enabled": true, "start": "2026-11-23", "end": "2027-01-07",
+                         "greeting": {"enabled": true, "heading": "Season’s greetings from AS Company",
+                                      "body": "Merry Christmas and a happy 2027 — from all of us at Absolute Solutions SAL."}}'::jsonb
+     WHERE id = 1;
+  END IF;
+END $$;
 -- Set when the events sync hides a category because nothing is filed under it
 -- any more. It is what makes a hide OURS: the stamp plus the visible flag tell
 -- the three states apart, the same way products.delisted_at does in the store.

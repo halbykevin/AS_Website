@@ -9,3 +9,41 @@ html {
 body {
   @apply bg-white text-as-charcoal antialiased;
 }
+
+/* --- Christmas (components/christmas) -------------------------------------
+   The season's only motion, kept to transform/opacity so it runs on the
+   compositor and never on the main thread. All of it stops for visitors who
+   asked their system for reduced motion — the decorations stay, still, and
+   the snow settles where each flake's --y puts it instead of falling. */
+.xmas-flake {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  animation-name: xmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.xmas-bulb {
+  animation: xmas-twinkle 2.4s ease-in-out infinite;
+}
+.xmas-sway {
+  transform-origin: 50% 0;
+  animation: xmas-sway 6s ease-in-out infinite;
+}
+@keyframes xmas-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(18px, 560px, 0); }
+}
+@keyframes xmas-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@keyframes xmas-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-flake, .xmas-bulb, .xmas-sway { animation: none !important; }
+  .xmas-flake { top: var(--y, 50%); }
+}

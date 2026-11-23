@@ -4,6 +4,8 @@ import Link from 'next/link'
 import { useRef } from 'react'
 import Icon from '@/components/Icon.jsx'
 import ProductTile from '@/components/ProductTile.jsx'
+import { Star } from '@/components/christmas/Decor.jsx'
+import { GOLD_DEEP } from '@/lib/christmas'
 
 // One homepage row: a small category title and the products themselves, on a
 // horizontal rail. The rail (rather than a grid) is what lets the homepage be
@@ -17,7 +19,7 @@ import ProductTile from '@/components/ProductTile.jsx'
 // The products are passed in already loaded by the server component, so the row
 // is in the HTML: no spinner, no client fetch, and Google sees the products.
 // Only the scrolling is client-side.
-export default function HomeRow({ title, href, seeAllLabel = 'See all', products = [] }) {
+export default function HomeRow({ title, href, seeAllLabel = 'See all', products = [], festive = false }) {
   const railRef = useRef(null)
   // Mouse drag-to-scroll state (touch uses native overflow scrolling).
   const drag = useRef({ down: false, startX: 0, startScroll: 0, moved: 0 })
@@ -71,8 +73,11 @@ export default function HomeRow({ title, href, seeAllLabel = 'See all', products
         <div className="mb-3 flex items-center justify-between gap-4">
           {/* Deliberately small: the products are the page, the title only says
               which shelf you are looking at. */}
-          <h2 className="min-w-0 truncate text-sm font-semibold uppercase tracking-[0.14em] text-as-ink sm:text-base sm:tracking-[0.1em]">
-            {title}
+          <h2 className="flex min-w-0 items-center gap-2 text-sm font-semibold uppercase tracking-[0.14em] text-as-ink sm:gap-2.5 sm:text-base sm:tracking-[0.1em]">
+            {/* A Christmas row (see ChristmasHero) wears a gold star; the
+                products themselves are never decorated. */}
+            {festive && <Star className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" color={GOLD_DEEP} />}
+            <span className="truncate">{title}</span>
           </h2>
           <div className="flex shrink-0 items-center gap-2">
             {href && (

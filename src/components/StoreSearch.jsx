@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import Icon from './Icon.jsx'
 import { useContent } from '../store/content.jsx'
+import { christmasOf } from '../lib/christmas.js'
 import {
   EMPTY_RESULT,
   MIN_QUERY,
@@ -94,7 +95,10 @@ function SectionLabel({ children, action }) {
 const countLabel = (n) => (n > 0 ? `${n} product${n === 1 ? '' : 's'}` : '')
 
 export default function StoreSearch({ className = '' }) {
-  const { store } = useContent()
+  const content = useContent()
+  const { store } = content
+  // Christmas swaps the prompt for a seasonal one ("…a Christmas gift…").
+  const xmas = christmasOf(content)
   const base = store?.url || ''
   const links = useMemo(() => storeLinks(base), [base])
 
@@ -350,7 +354,7 @@ export default function StoreSearch({ className = '' }) {
             onKeyDown={onKeyDown}
             // 16px, not 15: iOS zooms the whole page into any smaller field.
             className="min-w-0 flex-1 bg-transparent text-base text-as-charcoal outline-none placeholder:text-as-charcoal/40"
-            placeholder="Search products, brands…"
+            placeholder={xmas?.searchPlaceholder || 'Search products, brands…'}
             type="text"
             inputMode="search"
             enterKeyHint="search"

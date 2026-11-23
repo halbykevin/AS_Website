@@ -918,6 +918,51 @@ the owner will refine the details.
   hand-counted *sold* stays out of what the counter can sell; lower it on the map first. It sells
   from the saved map, so it waits while the editor has unsaved changes.
 
+## Christmas (store + as.com.lb)
+
+A seasonal dress-up on both websites (not the app, by the owner's choice), approved from a
+mockup on 2026-11-23 and seeded **on, 2026-11-23 → 2027-01-07** (through Armenian Christmas on
+6 January). Each site has its own switch: **AS Store admin → Settings → Christmas** and
+**as.com.lb admin → Site Settings → Christmas**. Both are `settings.christmas` JSONB, seeded
+once by the migration that creates the column, like `ticketing_whatsapp_number`.
+
+- **The API decides `active`, never a component.** `christmas.js` in each API
+  ([as_store/server/src/christmas.js](as_store/server/src/christmas.js),
+  [server/src/christmas.js](server/src/christmas.js), a deliberate pair) normalises the shape,
+  fills defaults, whitelists links (a path or http(s) only) and returns
+  `active = enabled && start ≤ today ≤ end` on **Beirut's** calendar. Front ends only ask
+  `christmasOf(settings|content)`, which is null outside the window, so the season turns itself
+  on and off and every piece vanishes together. Deciding from `Date()` in render would break
+  as.com.lb's hydration (pre-rendered) and disagree with the store's CDN-held HTML. The PUT
+  treats an absent `christmas` as "keep" (COALESCE), so a stale admin tab can't switch it off.
+- **Store:** a banner at the top of the homepage
+  ([ChristmasHero](as_store/src/components/christmas/ChristmasHero.jsx): headline, a gold
+  button, gift-guide quick links), up to six **gift rows** (category + price range, through
+  `loadRowProducts({minPrice,maxPrice})`; "See all" carries `?min=`/`?max=`) with a gold star
+  ahead of the usual rows, gold stars on the announcement bar, a gold menu link (same href as
+  the banner's button), and a greeting band above the footer on every page. The string of
+  lights hangs from the **fixed nav itself** (`Nav.jsx`, homepage only): the nav's height
+  follows the logo-size settings and the announcement, so lights placed in the page under it
+  were hidden on desktop. The popup gained a **`christmas` layout** (drawn artwork, no image);
+  the app shows that layout as a text card.
+- **as.com.lb:** lights under the header on every page, a seasonal search prompt, the AS Store
+  panel wrapped like a present (red ribbon + label, bow), a label and snowflakes on the events
+  panel (sm and up — the phone strip is too short), red/gold snow and holly instead of the
+  particle network in What We Do, a greeting band above the footer, and the Christmas artwork
+  on a popup that has no image. The prerendered HTML carries the build's `active`; the content
+  refresh brings today's. While the as-website deploy hook is broken (see the Vercel move),
+  pages built during the season keep the decorations in their HTML after it ends, until the
+  next deploy — the refresh removes them for visitors a moment after load.
+- **Decorations** are markup + inline SVG in `components/christmas/Decor.jsx` (a copy in each
+  front end — keep them in step), aria-hidden and `pointer-events-none`. Motion is CSS only
+  (`.xmas-*` in `globals.css` / `index.css`, transform/opacity); under reduced motion it stops
+  and the snow settles at each flake's `--y`. The snow's "randomness" is a Park–Miller integer
+  sequence, exact in every JS engine, so server and browser render the same flakes. Products,
+  prices and tiles are never decorated.
+- Colours: the season's tone (`evergreen` `#163A2C` default, `red` `#7E1519`, `dark`) behind
+  the decorations, gold `#E1BE6A` on it, brand red unchanged — AS red already reads as
+  Christmas red, which is why the ground is green.
+
 ## Backend
 
 See [server/README.md](server/README.md) for endpoints + full VPS/Vercel deploy steps.

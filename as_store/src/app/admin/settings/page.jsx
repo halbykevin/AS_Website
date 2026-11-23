@@ -7,6 +7,7 @@ import { Button, Card, Field, Input, Select, Toggle, Spinner, Badge } from '@/co
 import { useToast } from '@/components/admin/toast.jsx'
 import { adminApi } from '@/lib/adminApi'
 import { DAYS, DAY_NAMES, hoursSentence } from '@/lib/hours'
+import ChristmasSettings from '@/components/admin/ChristmasSettings.jsx'
 
 const EMPTY = {
   storeName: 'AS Store',
@@ -41,6 +42,9 @@ const EMPTY = {
     adsBeginCheckoutLabel: '',
     adsAddToCartLabel: '',
   },
+  // The API sends the whole shape with its defaults filled in; null = an API
+  // that predates it, and saving null leaves the column alone.
+  christmas: null,
 }
 
 // Every group on this page is collapsed behind its own header button. The page
@@ -115,6 +119,7 @@ export default function SettingsPage() {
         socials: { ...EMPTY.socials, ...(data.socials || {}) },
         navLinks: data.navLinks || [],
         footerGroups: data.footerGroups || [],
+        christmas: data.christmas || null,
       })
     }
   }, [data, seeded])
@@ -501,6 +506,14 @@ export default function SettingsPage() {
           </Field>
         </div>
       </Section>
+
+      {/* Christmas */}
+      <ChristmasSettings
+        Section={Section}
+        value={form.christmas}
+        onChange={(v) => set('christmas', v)}
+        categories={categories}
+      />
 
       {/* Contact */}
       <Section

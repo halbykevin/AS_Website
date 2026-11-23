@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useContent } from '../store/content.jsx'
+import { christmasOf, GOLD } from '../lib/christmas.js'
+import { Bow, Star } from './christmas/Decor.jsx'
 
 // The homepage's AS Store panel: a slideshow of real products from the store,
 // two or three at a time, and tapping any of them opens that product on
@@ -30,7 +32,11 @@ function chunk(list, cols) {
 }
 
 export default function StoreBanner({ banner, height, fill = false }) {
-  const { store } = useContent()
+  const content = useContent()
+  const { store } = content
+  // Christmas wraps the panel like a present: a red ribbon across the top
+  // with the season's label, and a bow on its corner.
+  const xmas = christmasOf(content)
   const storeHref = store?.url || '/store'
   const products = banner?.products || []
 
@@ -128,6 +134,9 @@ export default function StoreBanner({ banner, height, fill = false }) {
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
+      {/* Above the panel (not inside it, where overflow-hidden would cut it)
+          and deaf to the pointer, so it never blocks a card. */}
+      {xmas && <Bow className="absolute -left-1 -top-5 z-20 h-14 w-[72px] sm:-left-2 sm:-top-7 sm:h-20 sm:w-[104px]" />}
       {/* A column — cards, then dots — rather than either floating over the
           other. The cards fill the panel edge to edge, so anything absolute
           lands on a product.
@@ -141,6 +150,13 @@ export default function StoreBanner({ banner, height, fill = false }) {
         }`}
         style={{ animationDelay: '-2.6s' }}
       >
+        {xmas && (
+          <div className="flex h-7 shrink-0 items-center justify-center gap-2 border-b-2 border-[#D9B565] bg-as-red px-16 text-[11px] font-bold uppercase tracking-[0.18em] text-white sm:h-8 sm:text-xs">
+            <Star className="h-3 w-3 shrink-0" color={GOLD} />
+            <span className="truncate">{xmas.storeLabel}</span>
+            <Star className="h-3 w-3 shrink-0" color={GOLD} />
+          </div>
+        )}
         {/* The cards' viewport. min-h-0 is load-bearing: without it a flex child
             refuses to shrink below its content and the track overflows. */}
         <div className="relative min-h-0 flex-1 overflow-hidden">

@@ -65,11 +65,15 @@ export async function loadAllProducts() {
 // category *and its subcategories* (the API resolves the parent), `featured` the
 // starred products, `sort: 'newest'` the newest first. Every row inherits the
 // API's browse order, which keeps "call for price" products at the end.
-export async function loadRowProducts({ category = '', featured = false, sort = '', limit = 24 } = {}) {
+export async function loadRowProducts({ category = '', featured = false, sort = '', minPrice = null, maxPrice = null, limit = 24 } = {}) {
   const qs = new URLSearchParams()
   if (category) qs.set('category', category)
   if (featured) qs.set('featured', '1')
   if (sort) qs.set('sort', sort)
+  // A price range (the Christmas rows' "Gifts under $100"). The API matches on
+  // the price actually paid and leaves price-hidden products out of any range.
+  if (minPrice != null) qs.set('minPrice', String(minPrice))
+  if (maxPrice != null) qs.set('maxPrice', String(maxPrice))
   qs.set('limit', String(Math.max(1, Number(limit) || 24)))
   try {
     const res = await fetch(`${API}/api/products?${qs}`, STORE_CACHE)

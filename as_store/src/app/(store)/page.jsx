@@ -1,6 +1,8 @@
 import HomeRow from '@/components/home/HomeRow.jsx'
+import ChristmasHero from '@/components/christmas/ChristmasHero.jsx'
 import { loadCategories, loadRowProducts } from '@/lib/catalog'
 import { loadSettings } from '@/lib/site'
+import { christmasOf, rowHref } from '@/lib/christmas'
 
 // How many categories get a row when the admin hasn't picked any yet. A fresh
 // install still shows a real homepage; ticking "Show on homepage" on even one
@@ -44,8 +46,18 @@ export default async function HomePage() {
   const picked = categories.filter((c) => c.showOnHome)
   const rowCats = (picked.length ? picked : categories.slice(0, FALLBACK_ROWS)).slice(0, 12)
 
-  const [lead, ...rowProducts] = await Promise.all([
+  // Christmas (settings.christmas, on only inside its date window): a banner
+  // above everything and the admin's gift rows ahead of the usual ones.
+  const xmas = christmasOf(settings)
+  const xmasRows = xmas ? (xmas.rows || []).slice(0, 6) : []
+
+  const [lead, xmasProducts, ...rowProducts] = await Promise.all([
     homeNew.enabled === false ? Promise.resolve([]) : loadRowProducts(leadQuery),
+    Promise.all(
+      xmasRows.map((r) =>
+        loadRowProducts({ ...ask, category: r.category, minPrice: r.minPrice, maxPrice: r.maxPrice }),
+      ),
+    ),
     ...rowCats.map((c) => loadRowProducts({ ...ask, category: c.slug })),
   ])
 
@@ -68,6 +80,10 @@ export default async function HomePage() {
           heading that says what this page IS lives here, for search engines and
           screen readers rather than for the layout. */}
       <h1 className="sr-only">AS Store — tech &amp; electronics in Lebanon</h1>
+      {xmas && <ChristmasHero xmas={xmas} />}
+      {xmasRows.map((r, i) => (
+        <HomeRow key={`xmas-${i}`} festive title={r.title} href={rowHref(r)} products={shown(xmasProducts[i])} />
+      ))}
       <HomeRow
         title={homeNew.heading || 'New in'}
         href={leadHref}

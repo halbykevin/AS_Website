@@ -51,6 +51,7 @@ import {
   verifyAppleIdentityToken,
 } from "./apple.js";
 import { scraperRouter } from "./scraper.js";
+import { christmasJson, christmasValue } from "./christmas.js";
 import {
   whishEnabled,
   createPayment as whishCreatePayment,
@@ -441,6 +442,9 @@ const settingsJson = (r) => ({
     adsBeginCheckoutLabel: r.ads_begin_checkout_label || "",
     adsAddToCartLabel: r.ads_add_to_cart_label || "",
   },
+  // The Christmas dress-up, with `active` decided here from its date window —
+  // see christmas.js. Public: it is what the storefront renders.
+  christmas: christmasJson(r.christmas),
   published: r.published ?? false,
   updatedAt: r.updated_at,
 });
@@ -3446,7 +3450,8 @@ app.put(
          call_for_price_note       = COALESCE($36, call_for_price_note),
          call_for_price_message    = COALESCE($37, call_for_price_message),
          call_for_price_url        = COALESCE($38, call_for_price_url),
-         opening_hours             = COALESCE($39::jsonb, opening_hours)
+         opening_hours             = COALESCE($39::jsonb, opening_hours),
+         christmas                 = COALESCE($40::jsonb, christmas)
        WHERE id = 1 RETURNING *`,
       [
         b.storeName ?? null,
@@ -3497,6 +3502,9 @@ app.put(
         b.callForPrice?.message ?? null,
         b.callForPrice?.url ?? null,
         openingHoursValue(b.hours),
+        // Absent = keep it, so an admin tab opened before the field existed
+        // cannot switch Christmas off by saving the rest of the settings.
+        christmasValue(b.christmas),
       ],
     );
     res.json(settingsJson(rows[0]));
@@ -3510,7 +3518,9 @@ app.put(
 
 const POPUP_TRIGGERS = ["load", "scroll"];
 const POPUP_FREQUENCIES = ["once", "daily", "always"];
-const POPUP_LAYOUTS = ["card", "banner", "text"];
+// "christmas" draws its own artwork (ornaments on the season's colour) above
+// the copy, so it needs no image. Clients that predate it show a text card.
+const POPUP_LAYOUTS = ["card", "banner", "text", "christmas"];
 const POPUP_THEMES = ["light", "dark"];
 
 const popupJson = (r) => ({

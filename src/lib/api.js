@@ -100,6 +100,9 @@ export const defaultContent = {
   // Empty = events live on this site (/events). Set to the ticketing platform's
   // origin and every events link points there instead — see EventsLink.jsx.
   ticketingUrl: '',
+  // The Christmas dress-up as the API states it (with `active` from its date
+  // window), or null — see lib/christmas.js.
+  christmas: null,
 }
 
 const pick = (value, fallback) =>
@@ -120,6 +123,9 @@ function mergeSettings(s) {
     ticketingWhatsappNumber: pick(s.ticketingWhatsappNumber, ''),
     // Where the events live (the ticketing platform), or '' to keep them here.
     ticketingUrl: pick(s.ticketingUrl, ''),
+    // Decided by the API, never from the visitor's clock: the pre-rendered page
+    // and its first client render must agree (see lib/christmas.js).
+    christmas: s.christmas && typeof s.christmas === 'object' ? s.christmas : null,
     // Browser-tab icon (favicon); applied at runtime in ContentProvider.
     faviconUrl: pick(s.faviconUrl, ''),
     // The app's store listings. Not `pick`: '' is the admin hiding a badge, and

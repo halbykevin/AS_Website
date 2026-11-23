@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
 import Navbar from './Navbar.jsx'
 import Footer from './Footer.jsx'
+import ChristmasGreeting from './christmas/ChristmasGreeting.jsx'
 import SitePopup from './SitePopup.jsx'
 import ScrollToTopButton from './ScrollToTopButton.jsx'
 import { ScrollContext } from '../store/scroll.jsx'
@@ -45,6 +46,7 @@ export default function Layout({ children }) {
               <ScrollToTop scrollRef={scrollRef} />
               <div ref={contentRef} className="flex min-h-full flex-col">
                 <main className="flex flex-1 flex-col">{children}</main>
+                <ChristmasGreeting />
                 <Footer />
               </div>
             </div>

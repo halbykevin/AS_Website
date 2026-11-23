@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useSelector, useDispatch } from "react-redux";
 import { AnimatePresence, motion } from "framer-motion";
 import Icon from "./Icon.jsx";
@@ -10,6 +11,8 @@ import { selectCartCount } from "@/store/cartSlice";
 import { openCart } from "@/store/uiSlice";
 import { useAccount, accountApi } from "@/lib/account";
 import { defaultSettings } from "@/lib/site";
+import { christmasOf, GOLD } from "@/lib/christmas";
+import { Lights, Star } from "./christmas/Decor.jsx";
 
 // Bell + unread badge for signed-in customers; polls gently so a fresh order
 // update shows without a reload.
@@ -114,6 +117,18 @@ function buildNavLinks(categories, settings) {
 export default function Nav({ settings, categories = [] }) {
   const links = buildNavLinks(categories, settings);
   const announcement = settings?.announcement;
+  // Christmas: gold stars on the ribbon and a gold link to the gift edit. Null
+  // outside the season's dates (decided by the API — see lib/christmas.js).
+  const xmas = christmasOf(settings);
+  // The lights hang from the bar itself, on the homepage, over the Christmas
+  // banner — the bar is fixed and its height follows the admin's logo size and
+  // the announcement, so anything placed in the page under it can end up hidden.
+  const pathname = usePathname();
+  const xmasLights = Boolean(xmas?.lights && xmas.hero?.enabled && pathname === "/");
+  const xmasLink =
+    xmas?.navLabel && xmas.hero?.buttonHref
+      ? { label: xmas.navLabel, href: xmas.hero.buttonHref }
+      : null;
   const logoSize = Number(settings?.navLogoSize) || 20;
   const logoSizeMobile = Number(settings?.navLogoSizeMobile) || 18;
   const count = useSelector(selectCartCount);
@@ -159,8 +174,10 @@ export default function Nav({ settings, categories = [] }) {
   return (
     <header className="fixed inset-x-0 top-0 z-50">
       {announcement?.enabled && announcement.text && (
-        <div className="bg-as-red px-4 py-1.5 text-center text-[12px] font-medium text-white">
-          {announcement.text}
+        <div className="flex items-center justify-center gap-2 bg-as-red px-4 py-1.5 text-center text-[12px] font-medium text-white">
+          {xmas && <Star className="h-3 w-3 shrink-0" color={GOLD} />}
+          <span>{announcement.text}</span>
+          {xmas && <Star className="h-3 w-3 shrink-0" color={GOLD} />}
         </div>
       )}
 
@@ -223,6 +240,17 @@ export default function Nav({ settings, categories = [] }) {
                 )}
               </li>
             ))}
+            {xmasLink && (
+              <li>
+                <NavItem
+                  href={xmasLink.href}
+                  className="flex items-center gap-1.5 text-[12px] font-semibold text-[#E1BE6A] transition-colors hover:text-[#F3D58C]"
+                >
+                  <Star className="h-3 w-3 shrink-0" />
+                  {xmasLink.label}
+                </NavItem>
+              </li>
+            )}
           </ul>
 
           <div className="flex items-center gap-5 text-white/80">
@@ -268,6 +296,7 @@ export default function Nav({ settings, categories = [] }) {
           </div>
         </nav>
       </div>
+      {xmasLights && <Lights className="absolute inset-x-0 top-full" />}
 
       {/* Mobile full-screen menu */}
       <AnimatePresence>
@@ -399,6 +428,27 @@ export default function Nav({ settings, categories = [] }) {
                   </motion.li>
                 );
               })}
+              {xmasLink && (
+                <motion.li
+                  variants={{
+                    hidden: { opacity: 0, x: -24 },
+                    show: { opacity: 1, x: 0 },
+                  }}
+                  transition={{ duration: 0.4, ease: [0.22, 0.61, 0.36, 1] }}
+                >
+                  <NavItem
+                    href={xmasLink.href}
+                    onClick={() => setOpen(false)}
+                    className="flex items-center justify-between border-b border-white/10 py-3 text-2xl font-semibold tracking-apple text-[#E1BE6A]"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Star className="h-5 w-5 shrink-0" />
+                      {xmasLink.label}
+                    </span>
+                    <Icon name="chevronRight" className="h-5 w-5 text-white/40" />
+                  </NavItem>
+                </motion.li>
+              )}
               <motion.li
                 variants={{
                   hidden: { opacity: 0, x: -24 },

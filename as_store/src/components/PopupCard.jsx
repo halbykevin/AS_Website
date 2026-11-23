@@ -1,13 +1,28 @@
 'use client'
 
+import { TONES } from '@/lib/christmas'
+import { Ornaments, Snow, SnowDrift } from './christmas/Decor.jsx'
+
 // The promotions-popup card itself — pure presentation, no trigger/seen logic.
 // StorePopup mounts it inside the real overlay; the admin editor mounts it as
 // the live preview, so what the CMS shows is exactly what visitors get.
 //
-// Everything visual is CMS-driven: layout (card | banner | text), theme
+// Everything visual is CMS-driven: layout (card | banner | text | christmas), theme
 // (light | dark) and the accent color used by the eyebrow pill + CTA.
 
 const isExternal = (href) => /^https?:\/\//i.test(href || '')
+
+// The "christmas" layout's artwork: baubles and snow on evergreen, drawn rather
+// than uploaded, so a seasonal popup needs nothing but its words.
+function ChristmasArt({ dark }) {
+  return (
+    <div aria-hidden className="relative h-52 overflow-hidden sm:h-64" style={{ background: TONES.evergreen }}>
+      <Snow count={28} className="absolute inset-0" />
+      <Ornaments compact className="absolute inset-x-0 top-0 flex origin-top scale-[0.82] justify-center sm:scale-100" />
+      <SnowDrift color={dark ? '#15181A' : '#FFFFFF'} className="absolute -bottom-5 -left-3 -right-3 h-10" />
+    </div>
+  )
+}
 
 export default function PopupCard({ popup, onClose, onCta }) {
   const {
@@ -109,6 +124,7 @@ export default function PopupCard({ popup, onClose, onCta }) {
               <img src={image} alt={title || 'Announcement'} className="h-full w-full object-cover" />
             </div>
           )}
+          {layout === 'christmas' && <ChristmasArt dark={dark} />}
           {layout === 'text' && (
             /* No image: a slim accent bar keeps the card branded, not bare. */
             <div className="h-1.5 w-full" style={{ backgroundColor: accentColor }} />

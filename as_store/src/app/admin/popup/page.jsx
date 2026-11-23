@@ -40,6 +40,8 @@ const LAYOUTS = [
   { value: 'card', label: 'Card — image on top' },
   { value: 'banner', label: 'Banner — full-bleed image' },
   { value: 'text', label: 'Text only — no image' },
+  // Draws its own baubles-and-snow artwork above the words — no image needed.
+  { value: 'christmas', label: 'Christmas — festive artwork, no image' },
 ]
 const THEMES = [
   { value: 'light', label: 'Light' },

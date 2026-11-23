@@ -10,9 +10,14 @@ import EventsLink from './EventsLink.jsx'
 // one item that has to follow settings.ticketingUrl off-site.
 const isEventsHref = (href) => href === '/events' || href.startsWith('/events?')
 import { optimizedImage } from '../lib/api'
+import { christmasOf } from '../lib/christmas.js'
+import { Lights } from './christmas/Decor.jsx'
 
 export default function Navbar() {
-  const { brand, nav, store } = useContent()
+  const content = useContent()
+  const { brand, nav, store } = content
+  // Christmas: a string of lights hanging under the header, on every page.
+  const xmas = christmasOf(content)
   const logoH = Number(brand.logoSize) || 48
   const logoHDesktop = Number(brand.logoSizeDesktop) || 72
   const storeUrl = store?.url || 'https://store.as.com.lb'
@@ -210,6 +215,15 @@ export default function Navbar() {
         </div>
       </div>
       </header>
+      {xmas?.lights && (
+        <Lights
+          small
+          count={34}
+          colors={['#D9343A', '#D4A73E', '#2E7D55']}
+          wire="rgba(56,63,65,0.45)"
+          className="absolute inset-x-0 top-full"
+        />
+      )}
     </div>
   )
 }

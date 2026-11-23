@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useContent } from '../store/content.jsx'
 import { useScrollEl } from '../store/scroll.jsx'
+import { christmasOf } from '../lib/christmas.js'
+import { Ornaments, Snow, SnowDrift } from './christmas/Decor.jsx'
 
 // A one-time announcement / ad popup, configured in the admin panel. It shows
 // once per visitor per content version (the version changes when the admin
@@ -9,7 +11,10 @@ import { useScrollEl } from '../store/scroll.jsx'
 const SEEN_KEY = 'as_popup_seen'
 
 export default function SitePopup() {
-  const { popup } = useContent()
+  const content = useContent()
+  const { popup } = content
+  // At Christmas a popup without a picture gets the season's artwork instead.
+  const xmas = christmasOf(content)
   const scrollRef = useScrollEl()
   const [open, setOpen] = useState(false)
   const [enter, setEnter] = useState(false)
@@ -91,6 +96,12 @@ export default function SitePopup() {
     ) : (
       <img src={popup.image} alt={popup.title || 'Announcement'} className="block w-full object-cover" />
     )
+  ) : xmas ? (
+    <div aria-hidden="true" className="relative h-52 overflow-hidden sm:h-60" style={{ background: xmas.color }}>
+      {xmas.snow && <Snow count={28} className="absolute inset-0" />}
+      <Ornaments compact className="absolute inset-x-0 top-0 flex origin-top scale-[0.82] justify-center sm:scale-[0.92]" />
+      <SnowDrift className="absolute -bottom-5 -left-3 -right-3 h-10" />
+    </div>
   ) : null
 
   return (

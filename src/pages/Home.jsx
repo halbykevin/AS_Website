@@ -6,6 +6,8 @@ import TicketingPanel from '../components/TicketingPanel.jsx'
 import StoreBanner from '../components/StoreBanner.jsx'
 import StoreSearch from '../components/StoreSearch.jsx'
 import { useContent } from '../store/content.jsx'
+import { christmasOf } from '../lib/christmas.js'
+import { Holly, Snow } from '../components/christmas/Decor.jsx'
 
 // Smooth shadow + a gentle "clickable" breathing pulse (pauses on hover, off for
 // reduced-motion). Shared by all three homepage panels.
@@ -27,7 +29,9 @@ export function stripStyle(bannerHeight) {
 //    banner takes the tall left column, with the Store slideshow and What We Do
 //    stacked on the right.
 export default function Home() {
-  const { brand, storeBanner, services, bannerHeight } = useContent()
+  const content = useContent()
+  const { brand, storeBanner, services, bannerHeight } = content
+  const xmas = christmasOf(content)
 
   return (
     <>
@@ -48,7 +52,9 @@ export default function Home() {
           a stacking layer of their own (`relative z-0`): the panels' CTA pills
           are z-30 themselves, and without that floor they paint over the
           suggestions. */}
-      <div className="relative z-10 px-2 pt-3 sm:px-4 sm:pt-5">
+      {/* With Christmas lights hanging under the header, the box drops a
+          little so the bulbs never sit on it. */}
+      <div className={`relative z-10 px-2 sm:px-4 ${xmas?.lights ? 'pt-7 sm:pt-8' : 'pt-3 sm:pt-5'}`}>
         <StoreSearch className="md:mx-auto md:max-w-2xl" />
       </div>
 
@@ -56,7 +62,7 @@ export default function Home() {
       <div className="relative z-0 space-y-3 px-2 py-3 sm:space-y-5 sm:px-4 sm:py-5 md:hidden">
         <StoreBanner banner={storeBanner} height={bannerHeight} />
         <TicketingPanel height={bannerHeight} />
-        <WhatWeDoSection services={services} height={bannerHeight} />
+        <WhatWeDoSection services={services} height={bannerHeight} xmas={xmas} />
       </div>
 
       {/* Desktop: bento grid — all three panels in one view, filling the space
@@ -73,7 +79,7 @@ export default function Home() {
           </div>
           {/* What We Do — bottom right */}
           <div className="min-h-0">
-            <WhatWeDoSection services={services} height={bannerHeight} fill />
+            <WhatWeDoSection services={services} height={bannerHeight} fill xmas={xmas} />
           </div>
         </div>
       </div>
@@ -84,7 +90,7 @@ export default function Home() {
 // A light, lively "What We Do" panel — same size as the other two. An animated
 // red→white particle-line field sits behind centered animated typography, and
 // the whole panel is a clickable link into the full What We Do page.
-function WhatWeDoSection({ services, height, fill = false }) {
+function WhatWeDoSection({ services, height, fill = false, xmas = null }) {
   const reduce = useReducedMotion()
   const words = (Array.isArray(services.items) ? services.items : [])
     .map((i) => i?.title)
@@ -103,8 +109,16 @@ function WhatWeDoSection({ services, height, fill = false }) {
           className="absolute inset-0"
           style={{ background: 'radial-gradient(120% 130% at 50% 0%, #ffffff 0%, #fdeff1 70%, #fbe6e8 100%)' }}
         />
-        {/* Animated red→white particle network */}
-        <ParticleField reduce={reduce} className="absolute inset-0 h-full w-full" />
+        {/* Animated red→white particle network — or, at Christmas, red and
+            gold snow falling past a sprig of holly. */}
+        {xmas ? (
+          <>
+            {xmas.snow && <Snow count={34} colors={['#A41E22', '#C9A24B', '#E7A9AD']} className="absolute inset-0" />}
+            <Holly className="absolute bottom-3 left-4 h-11 w-16 sm:bottom-4 sm:left-5 sm:h-14 sm:w-20" />
+          </>
+        ) : (
+          <ParticleField reduce={reduce} className="absolute inset-0 h-full w-full" />
+        )}
 
         {/* Centered animated typography */}
         <div className="relative flex h-full flex-col items-center justify-center px-6 text-center">
