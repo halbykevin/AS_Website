@@ -1,0 +1,53 @@
+{
+  "fps": 30,
+  "bpm": 120,
+  "total": 900,
+  "wipe": 8,
+  "wheel": {
+    "winner": "10% Off",
+    "land": 88,
+    "turns": 6,
+    "offset": 0.1,
+    "bezier": [0.1, 0.72, 0.16, 1]
+  },
+  "cues": {
+    "spotTicket": 122,
+    "spotStamp": 134,
+    "dealerCards": [184, 209, 234],
+    "dailyRoll": [257, 303],
+    "walletCoins": [333, 340, 347, 354, 361, 368],
+    "retailZoom": [409, 455],
+    "retailChip": 457,
+    "agentTyping": [485, 511],
+    "agentSend": 515,
+    "agentReply": 533,
+    "agentTiles": [541, 549],
+    "deliveryPins": [594, 598, 602, 606, 610, 614, 618, 622, 626, 630],
+    "eventCards": [675, 690, 705],
+    "ctaIcon": 738
+  },
+  "scenes": [
+    { "id": "spin", "start": 0, "dur": 120 },
+    { "id": "spot", "start": 120, "dur": 60 },
+    { "id": "dealer", "start": 180, "dur": 75 },
+    { "id": "daily", "start": 255, "dur": 60 },
+    { "id": "wallet", "start": 315, "dur": 90 },
+    { "id": "retail", "start": 405, "dur": 75 },
+    { "id": "agent", "start": 480, "dur": 105 },
+    { "id": "delivery", "start": 585, "dur": 75 },
+    { "id": "events", "start": 660, "dur": 75 },
+    { "id": "cta", "start": 735, "dur": 165 }
+  ],
+  "lines": [
+    { "id": "spin", "at": 6, "say": "Spin the wheel, every single day.", "show": "Spin the wheel, every single day." },
+    { "id": "spot", "at": 104, "say": "Win rewards, on the spot.", "show": "Win rewards on the spot." },
+    { "id": "dealer", "at": 190, "say": "Shop at dealer prices,", "show": "Shop at dealer prices," },
+    { "id": "daily", "at": 258, "say": "updated daily.", "show": "Updated daily." },
+    { "id": "wallet", "at": 321, "say": "Every order pays your wallet back.", "show": "Every order pays your wallet back." },
+    { "id": "retail", "at": 409, "say": "The whole retail store, in your pocket.", "show": "The whole retail store, in your pocket." },
+    { "id": "agent", "at": 483, "say": "Not sure what to buy? A.S. Agent helps you out.", "show": "Not sure what to buy? AS Agent helps you out." },
+    { "id": "delivery", "at": 590, "say": "Delivered all over Lebanon.", "show": "Delivered all over Lebanon." },
+    { "id": "events", "at": 663, "say": "Plus every event worth going to.", "show": "Plus every event worth going to." },
+    { "id": "cta", "at": 741, "say": "The A.S. app. Out now on the App Store and Google Play.", "show": "The AS app. Out now on the App Store and Google Play." }
+  ]
+}

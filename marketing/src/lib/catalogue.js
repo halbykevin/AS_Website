@@ -20,7 +20,7 @@ export const wheel = spinData;
  * claim that expires the same night — and the guard is on the low side because
  * the honest failure is understating the shop, never overstating it.
  */
-export const catalogueClaim = () => `${Math.floor(productData.total / 100) * 100}+`;
+export const catalogueClaim = () => `${(Math.floor(productData.total / 100) * 100).toLocaleString('en-US')}+`;
 
 /**
  * A named product, by brand or by a word in its name.

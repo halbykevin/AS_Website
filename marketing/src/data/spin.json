@@ -1,5 +1,5 @@
 {
-  "fetchedAt": "2026-09-16",
+  "fetchedAt": "2026-11-06",
   "api": "https://store-api.as.com.lb",
   "title": "Daily Spin",
   "subtitle": "One free spin, every day.",
@@ -66,12 +66,12 @@
       "color": "#898176"
     },
     {
-      "label": "free remote support",
+      "label": "Free Remote Support",
       "type": "gift",
       "color": "#E6D690"
     },
     {
-      "label": "free version ticketing",
+      "label": "Free Ticketing Box Office",
       "type": "gift",
       "color": "#025669"
     }

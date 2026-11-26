@@ -21,6 +21,8 @@ import Assistant from './scenes/Assistant';
 import Cta from './scenes/Cta';
 import Background from './components/Background';
 import { baseText } from './lib/fonts';
+import AppReel30 from './reels/app30/AppReel30';
+import reel30 from './reels/app30/timeline.json';
 
 const SCENE_COMPONENTS = { hook: Hook, shop: Shop, bag: Bag, wallet: Wallet, spin: Spin, events: Events, assistant: Assistant, cta: Cta };
 
@@ -33,6 +35,15 @@ export const RemotionRoot = () => (
       component={AppReel}
       durationInFrames={DURATION}
       fps={canvas.fps}
+      width={canvas.width}
+      height={canvas.height}
+    />
+
+    <Composition
+      id="AppReel30"
+      component={AppReel30}
+      durationInFrames={reel30.total}
+      fps={reel30.fps}
       width={canvas.width}
       height={canvas.height}
     />

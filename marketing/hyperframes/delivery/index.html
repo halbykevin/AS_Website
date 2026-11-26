@@ -1,0 +1,193 @@
+<!doctype html>
+<!--
+  The delivery beat of the 30-second reel, rendered with HyperFrames and played
+  back inside Remotion as public/reel30/delivery.mp4.
+
+  Routes leave the shop in Kferhata and reach the country north to south. "Anywhere
+  in Lebanon" and "2–5 days" are what the store's FAQ promises (as_store/src/lib/faq.js,
+  DELIVERY_ESTIMATE), and cash on delivery is in the App Store listing.
+
+  timing.js is written by scripts/reel30/build.mjs from timeline.json and Whisper's
+  words.json, so the headline stays on the voice and the pins stay on their sounds.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800;900&display=block" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #A41E22; }
+      #root {
+        position: relative; width: 1080px; height: 1920px; overflow: hidden;
+        font-family: 'Inter', sans-serif; font-variant-numeric: tabular-nums;
+        background: radial-gradient(90% 50% at 50% 52%, #C53A3F, rgba(197,58,63,0) 78%), #A41E22;
+      }
+      #map { position: absolute; inset: 0; }
+      .headline { position: absolute; left: 76px; top: 180px; color: #fff; font-weight: 900; }
+      .headline .row { white-space: nowrap; }
+      .small { font-size: 96px; line-height: 1.02; letter-spacing: -3.6px; }
+      .big { font-size: 176px; line-height: 1; letter-spacing: -6.8px; color: #F2A93B; margin-top: 4px; }
+      .word { display: inline-block; margin-right: 0.22em; opacity: 0; transform-origin: left bottom; }
+      .word:last-child { margin-right: 0; }
+      .label {
+        position: absolute; padding: 7px 18px 9px; border-radius: 999px; background: #15181A; color: #fff;
+        font-size: 34px; font-weight: 800; letter-spacing: -0.6px; white-space: nowrap; opacity: 0;
+        box-shadow: 0 10px 24px rgba(60, 6, 8, 0.4);
+      }
+      .label.hub { background: #F2A93B; color: #15181A; font-weight: 900; }
+      #promise {
+        position: absolute; left: 76px; top: 1452px; padding: 16px 34px 18px; border-radius: 28px;
+        background: #fff; color: #15181A; font-size: 44px; font-weight: 800; letter-spacing: -1px;
+        white-space: nowrap; opacity: 0;
+      }
+      #promise b { color: #A41E22; font-weight: 900; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="delivery" data-start="0" data-duration="2.7667" data-width="1080" data-height="1920">
+      <svg id="map" width="1080" height="1920" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg">
+        <path id="shadow" fill="rgba(60,6,8,0.35)" transform="translate(10 18)" />
+        <path id="land" fill="#ffffff" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" />
+        <g id="routes"></g>
+        <g id="pins"></g>
+      </svg>
+      <div id="labels"></div>
+      <div class="headline">
+        <div class="row small" id="rowA"></div>
+        <div class="row big" id="rowB"></div>
+      </div>
+      <div id="promise"><b>2–5 days</b> · cash on delivery</div>
+    </div>
+
+    <script src="lebanon.js"></script>
+    <script src="timing.js"></script>
+    <script>
+      const { start: SCENE_START, fps: FPS, words: WORDS, pins: PIN_FRAMES } = window.TIMING;
+      const seconds = reelFrame => (reelFrame - SCENE_START) / FPS;
+      const svgNS = 'http://www.w3.org/2000/svg';
+
+      document.getElementById('land').setAttribute('d', window.LEBANON_PATH);
+      document.getElementById('shadow').setAttribute('d', window.LEBANON_PATH);
+
+      const HUB = 'Kferhata';
+      // North to south, so the map fills like a wave running down the country.
+      const STOPS = ['Tripoli', 'Halba', 'Hermel', 'Baalbek', 'Byblos', 'Zahle', 'Beirut', 'Saida', 'Nabatieh', 'Tyre'];
+      // Offsets from the pin to the label's left edge: coastal towns to the west
+      // over the sea, inland towns to the east.
+      const LABELS = {
+        Tripoli: [-178, -46],
+        Baalbek: [34, -26],
+        Beirut: [-166, -26],
+        Zahle: [34, -22],
+        Saida: [-152, -26],
+        Tyre: [-34, 32]
+      };
+
+      const routes = document.getElementById('routes');
+      const pins = document.getElementById('pins');
+      const labels = document.getElementById('labels');
+      const [hubX, hubY] = window.CITIES[HUB];
+
+      const el = (name, attrs, parent) => {
+        const node = document.createElementNS(svgNS, name);
+        Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+        parent.appendChild(node);
+        return node;
+      };
+
+      const tl = gsap.timeline({ paused: true });
+
+      // Words pop on the frame they are spoken, ahead by two frames as in Remotion.
+      const place = (rowId, list) => {
+        const row = document.getElementById(rowId);
+        list.forEach(word => {
+          const span = document.createElement('span');
+          span.className = 'word';
+          span.textContent = word.text;
+          row.appendChild(span);
+          tl.fromTo(
+            span,
+            { opacity: 0, y: 26, scale: 1.14 },
+            { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: 'back.out(2.2)' },
+            Math.max(0, seconds(word.f - 2))
+          );
+        });
+      };
+      place('rowA', WORDS.slice(0, 3).map(w => ({ text: w.w, f: w.f })));
+      place('rowB', WORDS.slice(3).map(w => ({ text: w.w.toUpperCase(), f: w.f })));
+
+      // The land rises with the cut.
+      tl.fromTo('#land, #shadow', { opacity: 0, scale: 0.94, transformOrigin: '50% 53%' },
+        { opacity: 1, scale: 1, duration: 0.3, ease: 'power3.out' }, 0);
+
+      // The shop.
+      const hubRing = el('circle', { cx: hubX, cy: hubY, r: 22, fill: 'none', stroke: '#F2A93B', 'stroke-width': 8, opacity: 0 }, pins);
+      const hub = el('circle', { cx: hubX, cy: hubY, r: 20, fill: '#F2A93B', stroke: '#15181A', 'stroke-width': 6 }, pins);
+      tl.fromTo(hub, { scale: 0, transformOrigin: '50% 50%' }, { scale: 1, duration: 0.24, ease: 'back.out(3)' }, 0.1);
+      [0.16, 0.76, 1.36, 1.96, 2.56].forEach(at => {
+        tl.set(hubRing, { attr: { r: 20 }, opacity: 0.95 }, at);
+        tl.to(hubRing, { attr: { r: 96 }, opacity: 0, duration: 0.58, ease: 'power2.out' }, at + 0.001);
+      });
+
+      const hubLabel = document.createElement('div');
+      hubLabel.className = 'label hub';
+      hubLabel.textContent = 'AS Store';
+      hubLabel.style.left = `${hubX + 30}px`;
+      hubLabel.style.top = `${hubY - 12}px`;
+      labels.appendChild(hubLabel);
+      tl.fromTo(hubLabel, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.2, ease: 'back.out(2.5)' }, 0.16);
+
+      STOPS.forEach((name, i) => {
+        const [x, y] = window.CITIES[name];
+        const arrive = seconds(PIN_FRAMES[i]);
+        const flight = 0.34;
+
+        // A curved line, bowed away from the straight path so ten of them leaving
+        // one point stay readable as ten.
+        const dx = x - hubX;
+        const dy = y - hubY;
+        const bow = (i % 2 ? 1 : -1) * 0.16;
+        const cx = (hubX + x) / 2 - dy * bow;
+        const cy = (hubY + y) / 2 + dx * bow;
+        const route = el('path', {
+          d: `M${hubX} ${hubY} Q${cx} ${cy} ${x} ${y}`,
+          fill: 'none',
+          stroke: '#A41E22',
+          'stroke-width': 7,
+          'stroke-linecap': 'round'
+        }, routes);
+        const length = route.getTotalLength();
+        route.setAttribute('stroke-dasharray', `${length} ${length}`);
+        tl.fromTo(route, { attr: { 'stroke-dashoffset': length } },
+          { attr: { 'stroke-dashoffset': 0 }, duration: flight, ease: 'power2.inOut' }, arrive - flight);
+
+        const halo = el('circle', { cx: x, cy: y, r: 16, fill: 'none', stroke: '#A41E22', 'stroke-width': 6, opacity: 0 }, pins);
+        const pin = el('circle', { cx: x, cy: y, r: 15, fill: '#A41E22', stroke: '#fff', 'stroke-width': 5 }, pins);
+        tl.fromTo(pin, { scale: 0, transformOrigin: '50% 50%' }, { scale: 1, duration: 0.2, ease: 'back.out(3.4)' }, arrive);
+        // set + to rather than fromTo: fromTo applies its start state as soon as it
+        // is created, which would show every halo before its route has arrived.
+        tl.set(halo, { attr: { r: 14 }, opacity: 0.9 }, arrive);
+        tl.to(halo, { attr: { r: 58 }, opacity: 0, duration: 0.42, ease: 'power2.out' }, arrive + 0.001);
+
+        if (LABELS[name]) {
+          const label = document.createElement('div');
+          label.className = 'label';
+          label.textContent = name;
+          label.style.left = `${x + LABELS[name][0]}px`;
+          label.style.top = `${y + LABELS[name][1]}px`;
+          labels.appendChild(label);
+          tl.fromTo(label, { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1, duration: 0.18, ease: 'back.out(2.5)' }, arrive + 0.02);
+        }
+      });
+
+      const lastPin = seconds(PIN_FRAMES[PIN_FRAMES.length - 1]);
+      tl.fromTo('#promise', { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.26, ease: 'back.out(2)' }, lastPin + 0.06);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.delivery = tl;
+    </script>
+  </body>
+</html>

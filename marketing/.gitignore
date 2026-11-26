@@ -1,3 +1,12 @@
 node_modules
 out
 .remotion
+.venv
+.tools
+# Intermediate audio: music.py rebuilds these. mix.wav, nomusic.wav, vo.wav and
+# delivery.mp4 are kept, so the reel re-renders without the Python and HyperFrames tools.
+public/reel30/*_raw.wav
+public/reel30/music.wav
+public/reel30/sfx.wav
+# HyperFrames' editor state: local history pointers into ~/.cache, machine-specific.
+hyperframes/**/.hyperframes/

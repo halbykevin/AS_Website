@@ -1,14 +1,14 @@
 {
-  "fetchedAt": "2026-09-16",
+  "fetchedAt": "2026-11-06",
   "api": "https://store-api.as.com.lb",
-  "total": 1293,
+  "total": 1439,
   "products": [
     {
       "id": 265,
       "name": "HP ZBook Firefly G11, Ultra 7 165U, 512GB,...",
       "fullName": "HP ZBook Firefly G11, Ultra 7 165U, 512GB, 16GB DDR5, 14.0, Intel Graphics, W11P, Silver *Like New*",
       "brand": "HP",
-      "price": 853,
+      "price": 770,
       "oldPrice": null,
       "category": "Laptops",
       "image": "products/hp-265.webp"
@@ -28,7 +28,7 @@
       "name": "HP OMEN Max 16-ak000 Gaming Laptop",
       "fullName": "HP OMEN Max 16-ak000 Gaming Laptop - AMD Ryzen 9 375HX, RTX 5080 16GB, 16GB DDR5, 1TB SSD, 16\" 2.5K WQXGA, Windows 11 Home",
       "brand": "HP",
-      "price": 1980,
+      "price": 1925,
       "oldPrice": null,
       "category": "Laptops",
       "image": "products/hp-24.webp"
@@ -54,51 +54,51 @@
       "image": "products/hp-29.webp"
     },
     {
-      "id": 1237,
-      "name": "Xiaomi Smart Band 10",
-      "fullName": "Xiaomi Smart Band 10 - Mystic Rose",
-      "brand": "Xiaomi",
-      "price": 60,
+      "id": 2031,
+      "name": "Apple Watch Ultra 3 [GPS + Cellular 49mm]...",
+      "fullName": "Apple Watch Ultra 3 [GPS + Cellular 49mm] Running & Multisport Smartwatch w/Rugged Titanium Case w/Black Ocean Band. Satellite Communications, Advanced Health & Fitness Tracking",
+      "brand": "Apple",
+      "price": 700,
       "oldPrice": null,
       "category": "Wearable",
-      "image": "products/xiaomi-1237.webp"
+      "image": "products/apple-2031.webp"
     },
     {
-      "id": 1238,
-      "name": "Xiaomi Smart Band 10 Glacier",
-      "fullName": "Xiaomi Smart Band 10 Glacier - Silver",
-      "brand": "Xiaomi",
-      "price": 60,
+      "id": 2052,
+      "name": "Apple Watch Series 12 GPS 46mm",
+      "fullName": "Apple Watch Series 12 GPS 46mm",
+      "brand": "Apple",
+      "price": 525,
       "oldPrice": null,
       "category": "Wearable",
-      "image": "products/xiaomi-1238.webp"
+      "image": "products/apple-2052.webp"
     },
     {
-      "id": 1236,
-      "name": "Whoop Peak 5.0 Health And Fitness Wearable",
-      "fullName": "Whoop Peak 5.0 Health And Fitness Wearable",
-      "brand": "Whoop",
-      "price": 303,
+      "id": 2053,
+      "name": "Apple Watch Series 12 GPS 46mm Dark Bronze",
+      "fullName": "Apple Watch Series 12 GPS 46mm Dark Bronze - MJEU4",
+      "brand": "Apple",
+      "price": 525,
       "oldPrice": null,
       "category": "Wearable",
-      "image": "products/whoop-1236.webp"
+      "image": "products/apple-2053.webp"
     },
     {
-      "id": 1244,
-      "name": "Whoop One 5.0 Health & Fitness Tracker- 12...",
-      "fullName": "Whoop One 5.0 Health & Fitness Tracker- 12 Month Membership",
-      "brand": "Whoop",
-      "price": 259,
+      "id": 2054,
+      "name": "Apple Watch Series 12 GPS 42mm",
+      "fullName": "Apple Watch Series 12 GPS 42mm",
+      "brand": "Apple",
+      "price": 490,
       "oldPrice": null,
       "category": "Wearable",
-      "image": "products/whoop-1244.webp"
+      "image": "products/apple-2054.webp"
     },
     {
       "id": 949,
       "name": "Samsung Radiant360 R1 Speaker",
       "fullName": "Samsung Radiant360 R1 Speaker",
       "brand": "Samsung",
-      "price": 200,
+      "price": 85,
       "oldPrice": null,
       "category": "Speakers",
       "image": "products/samsung-949.webp"
@@ -138,7 +138,7 @@
       "name": "Bose Quietcomfort Sc Wireless Headset With...",
       "fullName": "Bose Quietcomfort Sc Wireless Headset With Noise Canceling",
       "brand": "Bose",
-      "price": 230,
+      "price": 200,
       "oldPrice": null,
       "category": "Headsets and Microphones",
       "image": "products/bose-978.webp"
@@ -188,20 +188,10 @@
       "name": "Sony PlayStation Backbone for PS Remote Play",
       "fullName": "Sony PlayStation Backbone for PS Remote Play",
       "brand": "Sony",
-      "price": 145,
+      "price": 73,
       "oldPrice": null,
       "category": "Gaming",
       "image": "products/sony-1312.webp"
-    },
-    {
-      "id": 1732,
-      "name": "PlayStation VR Bundle",
-      "fullName": "PlayStation VR Bundle",
-      "brand": "Sony",
-      "price": 550,
-      "oldPrice": null,
-      "category": "Gaming",
-      "image": "products/sony-1732.webp"
     },
     {
       "id": 1733,
@@ -214,11 +204,21 @@
       "image": "products/sony-1733.webp"
     },
     {
+      "id": 1310,
+      "name": "Lenovo Jedi Challenges AR Headset",
+      "fullName": "Lenovo Jedi Challenges AR Headset",
+      "brand": "Lenovo",
+      "price": 350,
+      "oldPrice": null,
+      "category": "Gaming",
+      "image": "products/lenovo-1310.webp"
+    },
+    {
       "id": 1088,
       "name": "Anker MagGo 3-in-1 Wireless Charging Station...",
       "fullName": "Anker MagGo 3-in-1 Wireless Charging Station 15W MagSafe",
       "brand": "Anker",
-      "price": 130,
+      "price": 110,
       "oldPrice": null,
       "category": "Phones & Tablets",
       "image": "products/anker-1088.webp"

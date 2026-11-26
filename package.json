@@ -14,6 +14,7 @@
     "app:test": "npm --prefix mobile run apk --",
     "//reel": "The Instagram reel for the mobile app -> marketing/out/as-app-reel.mp4. `reel:studio` opens the Remotion editor to tune it. See marketing/README.md.",
     "reel": "npm --prefix marketing run render",
+    "reel30": "npm --prefix marketing run reel30 --",
     "reel:studio": "npm --prefix marketing run studio",
     "kill": "node scripts/kill-dev.mjs",
     "kill:dry": "node scripts/kill-dev.mjs --dry",

@@ -187,12 +187,23 @@ async function fetchProducts() {
 
 // --- events ----------------------------------------------------------------
 
+// A reel goes out days after it is rendered, so an event has to be at least this
+// far off to still be on sale when someone sees it. The API sorts by date, so
+// without a lead time the snapshot is all tonight's shows.
+const EVENT_LEAD_DAYS = 7;
+
+// Shows a viewer recognises in a second, kept at the front when they are still
+// listed. Update when the calendar moves on; anything missing is simply skipped.
+const FEATURED_EVENTS = [/ragheb alama/i, /lebanon \(lbn\)/i, /sammy obeid/i, /muscle by joe/i];
+
 async function fetchEvents() {
   const rows = await getJson(SITE_API, '/api/events');
-  const today = new Date().toISOString().slice(0, 10);
+  const earliest = new Date(Date.now() + EVENT_LEAD_DAYS * 864e5).toISOString().slice(0, 10);
 
-  const events = rows
-    .filter(e => e.title && e.date && e.date >= today && e.venue)
+  const upcoming = rows.filter(e => e.title && e.date && e.date >= earliest && e.venue);
+  const featured = FEATURED_EVENTS.map(pattern => upcoming.find(e => pattern.test(e.title))).filter(Boolean);
+
+  const events = [...featured, ...upcoming.filter(e => !featured.includes(e))]
     .slice(0, 8)
     .map(e => ({
       title: clean(e.title),

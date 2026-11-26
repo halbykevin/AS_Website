@@ -13,6 +13,8 @@
     "render:hq": "remotion render AppReel out/as-app-reel-hq.mp4 --crf=16",
     "//cover": "The reel's cover image: frame 62, where the hook has fully stamped in.",
     "cover": "remotion still AppReel out/as-app-reel-cover.png --frame=62",
+    "//reel30": "Build the 30-second reel: music, master, delivery map, render. Add -- --voice to re-speak the script.",
+    "reel30": "node scripts/reel30/build.mjs",
     "//content": "Re-pull real products, events and the live prize wheel from the APIs.",
     "content": "node scripts/fetch-content.mjs",
     "upgrade": "remotion upgrade"

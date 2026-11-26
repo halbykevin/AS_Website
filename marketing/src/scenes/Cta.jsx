@@ -3,17 +3,13 @@
 // Closes on the three words the reel opened with, so the last frame and the
 // first frame are the same promise.
 //
-// What it asks for depends on `stores` in `src/config.js`, and both listings
-// are off by default. An advert that says "Download on the App Store" while the
-// listing is a draft sends every viewer it converts to a dead end — the worst
-// possible outcome for a launch reel, and the easiest one to ship by accident.
-// Turn each store on the day its listing is public and this card rewords
-// itself.
+// What it asks for depends on `stores` in `src/config.js`. An advert that says
+// "Download on the App Store" over a dead listing sends every viewer it converts
+// to a dead end, so this card rewords itself if a flag is turned off.
 //
-// The store buttons are plain pills with the stores' names in text, not their
-// official badges. Those badges are trademarked artwork with their own rules
-// about size, spacing and wording; an approximation drawn here would breach
-// them. Drop the real assets in and swap them when the listings go live.
+// The store buttons are plain pills with the stores' names in text. The official
+// badges are trademarked artwork with their own rules; the 30-second reel's closing
+// card (src/reels/app30/scenes/Cta.jsx) shows how they are used here.
 
 import React from 'react';
 import { AbsoluteFill, Img, staticFile } from 'remotion';

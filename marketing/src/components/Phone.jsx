@@ -67,6 +67,7 @@ export default function Phone({
   statusTint = brand.ink,
   x = phone.x,
   y = phone.y,
+  height = phone.height,
   showStatusBar = true
 }) {
   return (
@@ -76,7 +77,7 @@ export default function Phone({
         left: x,
         top: y,
         width: phone.width,
-        height: phone.height,
+        height,
         borderRadius: phone.radius,
         // The body is near-black with a hairline highlight, which is what reads
         // as "metal edge" at this size — a gradient bezel just looks muddy.
@@ -92,7 +93,7 @@ export default function Phone({
         style={{
           position: 'relative',
           width: screen.width,
-          height: screen.height,
+          height: height - phone.bezel * 2,
           borderRadius: screen.radius,
           overflow: 'hidden',
           background,

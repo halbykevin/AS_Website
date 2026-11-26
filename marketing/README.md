@@ -1,16 +1,21 @@
 # AS marketing video
 
-Remotion studio for AS Company's social video. Today it holds one deliverable —
-**`AppReel`**, a 26-second vertical reel for the mobile app — but it is set up as
-a studio rather than a one-off, so a store reel or a ticketing reel is a new
-scene folder and a new `<Composition>`, not a new project.
+Remotion studio for AS Company's social video. It holds two reels:
+
+- **`AppReel30`**: the current one. 30 seconds, ten selling points, voice-over,
+  original music, official store badges. See [The 30-second reel](#the-30-second-reel).
+- **`AppReel`**: the earlier 26-second silent cut.
+
+It is set up as a studio rather than a one-off, so a store reel or a ticketing reel
+is a new scene folder and a new `<Composition>`, not a new project.
 
 ```bash
 cd marketing
 npm install
 npm run studio     # the editor: scrub, tune, preview every beat live
-npm run render     # -> out/as-app-reel.mp4   (1080x1920, H.264)
-npm run cover      # -> out/as-app-reel-cover.png  (the reel's cover frame)
+npm run reel30     # -> out/as-app-reel-30s.mp4, -no-music.mp4, -cover.png
+npm run render     # -> out/as-app-reel.mp4   (the 26s cut)
+npm run cover      # -> out/as-app-reel-cover.png
 npm run content    # re-pull products / events / the wheel from the live APIs
 ```
 
@@ -19,21 +24,88 @@ what TikTok and YouTube Shorts accept unchanged. `out/` is git-ignored.
 
 ---
 
-## The one thing to check before posting
+## The 30-second reel
 
-**`stores` in [src/config.js](src/config.js) is `{ android: false, ios: false }`,
-and the closing card therefore says *"Coming soon to Android & iOS"*.**
+Everything lives in [src/reels/app30/](src/reels/app30/), with its audio pipeline in
+[scripts/reel30/](scripts/reel30/) and one beat in [hyperframes/delivery/](hyperframes/delivery/).
 
-That is deliberate and it is currently true: the Play listing is a draft on the
-internal track and iOS has no APNs key uploaded, so neither store page is public.
-Flip a flag the day its listing goes live and the card rewords itself and grows
-the matching button — nothing else to edit.
+**Check these before posting:**
 
-The buttons are plain pills with the stores' names set in type, **not** the
-official "Get it on Google Play" / "Download on the App Store" badges. Those are
-trademarked artwork with rules about size, spacing and wording that an
-approximation drawn in code would breach. Drop the real assets into `public/` and
-swap `StorePill` when you need them.
+1. **AS Wallet must be on** (store admin, `/admin/wallet`). The app hides the wallet
+   while it is off, so a viewer who installs for it would find nothing.
+2. **The events go stale.** The tickets show real dates. Re-run `npm run content`
+   and `npm run reel30` once they have passed, and update `FEATURED_EVENTS` in
+   `scripts/fetch-content.mjs` and the names in `scenes/Events.jsx`.
+3. **The prices are a snapshot.** Prices change daily, and the Dealer and Daily
+   beats quote real ones. Refresh before re-posting after a week or two.
+4. **"Dealer price" and "retail" are the owner's words.** The catalogue has no
+   separate retail price, so the reel never shows a before/after or a saving.
+
+### How it is built
+
+`timeline.json` is the one source of timing: 120 BPM at 30 fps, so a beat is exactly
+15 frames and every scene cut lands on one.
+
+| Step | Tool | Does | Writes |
+| --- | --- | --- | --- |
+| voice | Kokoro + Whisper | speaks each line, finds each word's frame, checks the voice said the script | `public/reel30/vo.wav`, `src/reels/app30/words.json` |
+| music | numpy | an original track, plus effects cued from the timeline | `mix_raw.wav`, `nomusic_raw.wav` |
+| master | ffmpeg | two-pass loudnorm to -14 LUFS, -1 dBTP | `mix.wav`, `nomusic.wav` |
+| map | HyperFrames | the delivery beat (GSAP over SVG) | `delivery.mp4` |
+| render | Remotion | everything else, with the mix muxed in | `out/as-app-reel-30s.mp4`, cover |
+| variant | ffmpeg | the same picture over voice and effects only | `out/as-app-reel-30s-no-music.mp4` |
+
+`npm run reel30` runs all of it except the voice, so a picture or music change can't
+shift the timing by surprise. Add `-- --voice` to re-speak, or `-- --only=render` for
+one step. After changing a line's `at`, or any word timing, rebuild from `music`.
+
+**To swap in a real voice,** record the lines in script order with a clear pause
+between them, then run `.venv/Scripts/python.exe -I scripts/reel30/voice.py --recording narration.wav`
+and `npm run reel30`. Whisper re-times every headline word, and the effects and map
+follow. Arabic works the same way, except `show` in the timeline must be rewritten
+and the headline layout is left-to-right today.
+
+**To replace the music,** put a licensed track in place of `build_music()` in
+`music.py`. Effects and ducking stay as they are.
+
+### The tools
+
+All local to this folder and git-ignored, nothing system-wide:
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install yt-dlp faster-whisper kokoro-onnx soundfile numpy scipy imageio-ffmpeg
+# Kokoro, Apache-2.0: kokoro-v1.0.fp16.onnx + voices-v1.0.bin from the model-files-v1.0
+# release of thewh1teagle/kokoro-onnx, into .tools/models/
+# Full ffmpeg for HyperFrames (Remotion's trimmed build lacks `setparams`):
+#   copy imageio_ffmpeg.get_ffmpeg_exe() to .tools/ffmpeg/ffmpeg.exe
+npm install --no-save --prefix .tools/hf hyperframes@0.9.19
+```
+
+Whisper's weights download to `.tools/hf-cache` on first use. yt-dlp is installed
+but not part of the pipeline: nothing in this reel is downloaded. Its use is pulling
+AS's own footage by URL (Instagram profile listing is broken in it). Don't use it for
+music or for anyone else's video in an advert.
+
+### Rules specific to this cut
+
+- **No Apple anywhere a price shows.** Apple is the line AS may not advertise a price
+  on (see *Call for price* in the root CLAUDE.md), even for a model the API prices.
+- **No ticketing partner is named.** Poster artwork carries partner logos, so tickets
+  are drawn from the facts. The live wheel has a slice naming a partner, so that one
+  label is shortened in the advert (`ADVERT_LABELS` in `scenes/Spin.jsx`).
+- **The official badges only fade.** They are Apple's and Google's artwork, unmodified
+  and the same height, with the trademark line under them.
+- **The VO and the headline are one script,** so a muted viewer gets everything.
+
+---
+
+## The 26-second cut
+
+**Its closing card reads `stores` in [src/config.js](src/config.js).** Both listings
+have been public since 2026-10-12, so both flags are on. Turn one off if a listing is
+ever pulled and the card rewords itself. Its buttons are plain pills with the stores'
+names set in type. `AppReel30` uses the official badges in `public/badges/`.
 
 ---
 

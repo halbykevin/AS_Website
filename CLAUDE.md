@@ -200,8 +200,9 @@ test APK (that one does download, and goes onto a connected phone); `mobile`'s o
 `npm run play` adds an `eas submit` leg for when the manual upload should stop.
 See [mobile/scripts/apk.mjs](mobile/scripts/apk.mjs).
 
-`npm run reel` (repo root) renders the mobile app's Instagram reel to
-`marketing/out/as-app-reel.mp4`; `npm run reel:studio` opens the Remotion editor to tune it.
+`npm run reel30` (repo root) builds the mobile app's 30-second reel to
+`marketing/out/as-app-reel-30s.mp4`; `npm run reel` renders the earlier 26-second cut, and
+`npm run reel:studio` opens the Remotion editor to tune either.
 See [marketing/README.md](marketing/README.md).
 
 `npm run kill` (repo root) stops every dev server across all the sub-projects at once —
@@ -282,10 +283,24 @@ Store-publishing requirements that are easy to break and hard to notice:
 ## Marketing video (`marketing/`)
 
 A **Remotion** studio (its own npm package, JSX like the rest of the repo) that renders AS's
-social video. Today it holds one deliverable — `AppReel`, a ~26s **1080x1920** vertical reel for
-the mobile app — but it is a studio, not a one-off: another reel is a scene folder and a
-`<Composition>`, not another project. `npm run reel` / `npm run reel:studio` from the repo root;
-`npm run content` inside it. Full detail in [marketing/README.md](marketing/README.md).
+social video. It holds two **1080x1920** reels for the mobile app: `AppReel30` (30s, voice-over and
+original music, built 2026-11-06, `npm run reel30`) and the earlier silent `AppReel` (~26s,
+`npm run reel`). It is a studio, not a one-off: another reel is a scene folder and a
+`<Composition>`, not another project. `npm run reel:studio` opens the editor; `npm run content`
+inside it refreshes the data. Full detail in [marketing/README.md](marketing/README.md).
+
+- **`AppReel30` is one timeline, heard and seen.** [timeline.json](marketing/src/reels/app30/timeline.json)
+  drives the picture, and `scripts/reel30/music.py` cues its effects from the same file, so a moved
+  cue moves its sound. Kokoro speaks the script and Whisper finds each word's frame, so headline
+  words land as they are spoken; a real recording re-times everything (`voice.py --recording`). The
+  delivery map is rendered by **HyperFrames** and played back as video. The music is synthesized
+  from code, so there is nothing to license and nothing for Content ID to claim. Tools are local to
+  `marketing/` (`.venv`, `.tools`, git-ignored).
+- **It advertises what has to stay true.** AS Wallet must be switched on in `/admin/wallet` before
+  it is posted (the app hides the wallet while it is off). Apple never appears with a price, because
+  that is the line AS may not advertise prices on. "Dealer price" is the owner's claim: the catalogue
+  has one price per product, so the reel shows no before/after or saving. No ticketing partner is
+  named. Events and prices are dated snapshots: re-run `npm run content` and re-render once they pass.
 
 - **Nothing on screen is invented.** `scripts/fetch-content.mjs` snapshots real products (with
   their photos), real upcoming events and the real 14-slice prize wheel from the two live APIs into
@@ -294,11 +309,11 @@ the mobile app — but it is a studio, not a one-off: another reel is a scene fo
   scenes fetch at render time. Every number is derived, not typed: "1,200+ products" is the measured
   count rounded *down*, the cashback figures come from the same `earn_percent` the app uses, and
   `+ VAT` follows every price because VAT is added at checkout.
-- **The closing card cannot promise a store that isn't live.** `stores` in `src/config.js` is
-  `{ android: false, ios: false }` and the card therefore reads "Coming soon to Android & iOS" —
-  true while the Play listing is an internal draft and iOS has no APNs key. Flip a flag the day a
-  listing is public and the wording and buttons change themselves. The buttons are typed pills, not
-  the official Play/App Store badges, which are trademarked artwork with their own rules.
+- **The closing card cannot promise a store that isn't live.** `stores` in `src/config.js` has been
+  `{ android: true, ios: true }` since the listings went public on 2026-10-12. Turn a flag off if a
+  listing is ever pulled and `AppReel`'s wording and buttons change themselves. `AppReel`'s buttons
+  are typed pills; `AppReel30` uses the official badges (`public/badges/`, copied from the site's),
+  unmodified and fade-in only, because they are trademarked artwork with their own rules.
 - **`src/lib/wheel.js` is a third deliberate copy** of the spin geometry (app + store CMS being the
   other two), for the same reason: the wheel in an advert must be the wheel in the app, down to
   which slice sits under the pointer at rest. The app's chrome — tab bar, product tile, header — is

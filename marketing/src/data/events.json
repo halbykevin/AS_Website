@@ -1,71 +1,71 @@
 {
-  "fetchedAt": "2026-09-16",
+  "fetchedAt": "2026-11-06",
   "api": "https://asapi.as.com.lb",
-  "total": 75,
+  "total": 209,
   "events": [
     {
-      "title": "Wednesday 4 Comedy",
-      "date": "2026-09-16",
-      "time": "08:00 PM",
-      "venue": "Hidden Cellar",
-      "city": "Beirut",
-      "category": "Comedy"
+      "title": "RAGHEB ALAMA",
+      "date": "2026-11-21",
+      "time": "08:30 PM",
+      "venue": "Congress Arena",
+      "city": "Zouk Mosbeh",
+      "category": "Concerts"
     },
     {
-      "title": "Laugh it off",
-      "date": "2026-09-16",
+      "title": "LEBANON (LBN) vs JAPAN (JPN)",
+      "date": "2026-11-26",
       "time": "09:00 PM",
-      "venue": "District 7 Beirut",
+      "venue": "Stade Nouhad Naufal",
+      "city": "zouk Mikhael",
+      "category": "Sports"
+    },
+    {
+      "title": "Sammy Obeid Live in Beirut -The Wit Supremacy Tour",
+      "date": "2026-11-25",
+      "time": "06:30 PM",
+      "venue": "awk.word comedy club",
       "city": "Beirut",
       "category": "Comedy"
     },
     {
-      "title": "Open Mic Night",
-      "date": "2026-09-16",
+      "title": "MUSCLE by JOE KODEIH",
+      "date": "2026-11-25",
+      "time": "08:30 PM",
+      "venue": "Casino du Liban",
+      "city": "Jounieh Highway",
+      "category": "Theatrical plays"
+    },
+    {
+      "title": "ELV٨T DANCE INTENSIVE 2026 (VOL. 2)",
+      "date": "2026-11-13",
       "time": "06:00 PM",
-      "venue": "Hidden Cellar",
+      "venue": "TBA",
       "city": "Beirut",
-      "category": "Comedy"
-    },
-    {
-      "title": "GUY MANOUKIAN",
-      "date": "2026-09-17",
-      "time": "08:30 PM",
-      "venue": "Saida",
-      "city": "",
-      "category": "Concerts"
-    },
-    {
-      "title": "AL WALID",
-      "date": "2026-09-18",
-      "time": "08:30 PM",
-      "venue": "Saida",
-      "city": "",
-      "category": "Concerts"
-    },
-    {
-      "title": "One Unforgettable Night with Carlos",
-      "date": "2026-09-18",
-      "time": "10:30 PM",
-      "venue": "Chaab Bouar Church Square",
-      "city": "Bouar",
-      "category": "Concerts"
-    },
-    {
-      "title": "The Savages",
-      "date": "2026-09-18",
-      "time": "09:00 PM",
-      "venue": "District 7 Beirut",
-      "city": "Beirut",
-      "category": "Comedy"
-    },
-    {
-      "title": "Kawkab Ruby - Warehouse Rooftop",
-      "date": "2026-09-18",
-      "time": "10:00 PM",
-      "venue": "Warehouse Beirut",
-      "city": "Matn",
       "category": "Parties & Clubbing"
+    },
+    {
+      "title": "Gaza: Notes on a Genocide, 2023-2026 by Nan Goldin",
+      "date": "2026-11-13",
+      "time": "09:30 PM",
+      "venue": "Theatre Beryte",
+      "city": "Beirut",
+      "category": "Cinema"
+    },
+    {
+      "title": "In the Land of Arto by Tamara Stepanyan",
+      "date": "2026-11-13",
+      "time": "05:00 PM",
+      "venue": "Theatre Beryte",
+      "city": "Beirut",
+      "category": "Cinema"
+    },
+    {
+      "title": "Who Is Still Alive by Nicolas Wadimoff",
+      "date": "2026-11-13",
+      "time": "07:00 PM",
+      "venue": "Theatre Beryte",
+      "city": "Beirut",
+      "category": "Cinema"
     }
   ]
 }

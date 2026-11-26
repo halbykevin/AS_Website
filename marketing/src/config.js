@@ -7,15 +7,14 @@ import { canvas } from './brand';
 // ---------------------------------------------------------------------------
 // Where the app can actually be downloaded.
 //
-// These default to `false` on purpose. As of this writing the Android build is
-// a draft on the internal track and iOS has no APNs key uploaded, so neither
-// listing is public — and an advert that says "Download on the App Store" over
-// a link that 404s is the one thing a launch reel must not do. Flip each one
-// the day its listing goes live and the closing card changes wording by itself.
+// Both listings have been public since 2026-10-12. An advert that says "Download
+// on the App Store" over a link that 404s is the one thing a launch reel must not
+// do, so turn a flag off if a listing is ever pulled: the closing card rewords
+// itself.
 // ---------------------------------------------------------------------------
 export const stores = {
-  android: false,
-  ios: false
+  android: true,
+  ios: true
 };
 
 export const cta = {
