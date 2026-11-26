@@ -204,7 +204,10 @@ if (playTarget) {
 }
 
 const recent = listBuilds().filter((b) => b.buildProfile === profile)
-const running = recent.find((b) => !DONE[b.status])
+// Only a build of the version app.json is at now is worth waiting for: one
+// started before a version bump would hand back the old version's bundle.
+const appVersion = JSON.parse(readFileSync(join(MOBILE_DIR, 'app.json'), 'utf8')).expo?.version
+const running = recent.find((b) => !DONE[b.status] && (!appVersion || b.appVersion === appVersion))
 let build
 
 if (useLatest) {
@@ -233,9 +236,12 @@ if (useLatest) {
 
 // -------------------------------------------------------------- wait for it --
 if (!DONE[build.status]) {
-  const { ownerAccount, slug } = build.project
+  // eas-cli renamed `project` to `app` in build:list's JSON; read either.
+  const { ownerAccount, slug } = build.app || build.project || {}
   say(`\n  Build ${build.id}`)
-  say(`  https://expo.dev/accounts/${ownerAccount.name}/projects/${slug}/builds/${build.id}`)
+  if (ownerAccount?.name && slug) {
+    say(`  https://expo.dev/accounts/${ownerAccount.name}/projects/${slug}/builds/${build.id}`)
+  }
   say('\n  EAS builds take roughly 10-20 minutes. Safe to leave this running.\n')
   const started = Date.now()
   let last = ''
