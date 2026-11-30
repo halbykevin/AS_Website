@@ -14,6 +14,11 @@ class Product:
     name: str | None = None
     brand: str | None = None
     sku: str | None = None
+    # The manufacturer's identifiers, kept apart from the shop's SKU (which may
+    # be its own internal code). They are how the catalog import recognises the
+    # same product sold by two different shops — see server/src/catalogMatch.js.
+    mpn: str | None = None
+    gtin: str | None = None
     price: float | None = None
     currency: str | None = None
     availability: str | None = None

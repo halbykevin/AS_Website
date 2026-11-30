@@ -41,12 +41,30 @@ Options
                         is un-hidden by the next run.
   --delist-floor <0-1>  How much of what we already hold from that shop the file
                         must cover before --delist is trusted (default 0.5).
+                        Applied to each shop in the file on its own.
+  --delist-skip <hosts> Comma-separated shops --delist must leave alone — the
+                        ones whose scrape this run could not trust.
+  --priority <hosts>    Comma-separated shops, in config order. A product two
+                        shops sell is one product at the cheapest price; this
+                        list breaks ties and says whose last-known price still
+                        competes on a day that shop isn't in the file.
+  --report <file>       Also write the full summary (per shop, examples, review
+                        lists) to <file> as JSON.
   --workers <n>         Parallel image downloads (default 6).
   --limit <n>           Only handle the first n products of the file.
 `
 
+const hostList = (v) =>
+  String(v || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, ''))
+    .filter(Boolean)
+
 function parseArgs(argv) {
-  const opts = { file: '', stageDir: '', dryRun: false, purge: false, workers: 6, limit: 0, delist: false, delistFloor: 0.5 }
+  const opts = {
+    file: '', stageDir: '', dryRun: false, purge: false, workers: 6, limit: 0, delist: false, delistFloor: 0.5,
+    delistSkip: [], priority: [], report: '',
+  }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--stage-images') opts.stageDir = argv[++i]
@@ -54,6 +72,9 @@ function parseArgs(argv) {
     else if (a === '--purge') opts.purge = true
     else if (a === '--delist') opts.delist = true
     else if (a === '--delist-floor') opts.delistFloor = Number(argv[++i])
+    else if (a === '--delist-skip') opts.delistSkip = hostList(argv[++i])
+    else if (a === '--priority') opts.priority = hostList(argv[++i])
+    else if (a === '--report') opts.report = argv[++i]
     else if (a === '--workers') opts.workers = Number(argv[++i])
     else if (a === '--limit') opts.limit = Number(argv[++i])
     else if (a === '-h' || a === '--help') opts.help = true
@@ -95,7 +116,7 @@ if (opts.stageDir) {
   process.env.UPLOAD_DIR = dir
 }
 
-const { ingestProducts, findDelisted, localizeImage, isLocalImage, imageHash, existingForHash, slugify, cleanCategoryName, normalizeUrl, isPlaceholderImage } =
+const { ingestProducts, localizeImage, isLocalImage, imageHash, existingForHash, isPlaceholderImage } =
   await import('./scraper.js')
 
 let products = JSON.parse(fs.readFileSync(file, 'utf8'))
@@ -173,6 +194,12 @@ if (opts.stageDir) {
     console.log(`Next: copy the contents of ${UPLOAD_DIR} into the server's UPLOAD_DIR, then run this`)
     console.log('script there without --stage-images.')
   }
+  // Let the downloads' sockets finish closing first. On Windows, process.exit()
+  // while libuv is still closing one aborts the process ("Assertion failed:
+  // !(handle->flags & UV_HANDLE_CLOSING)", 0xC0000409) — every photo is on disk,
+  // but the step reads as failed and the sync stops. It happens reliably when a
+  // re-run's only fetches are the few images that fail fast.
+  await new Promise((resolve) => setTimeout(resolve, 500))
   process.exit(0)
 }
 
@@ -189,90 +216,125 @@ if (staged < imageUrls.length) {
   )
 }
 
-if (opts.dryRun) {
-  // Read-only preflight: what the ingest would create vs. update, and proof that
-  // the categories you gave images to are only ever matched, never rewritten.
-  let create = 0
-  let update = 0
-  let skip = 0
-  const catNames = new Map()
+// The cross-shop totals in one line (cheapest price wins).
+const crossLine = (x) =>
+  `${x.takenOver} priced from a cheaper shop, ${x.outbid} moved away from their shop, ` +
+  `${x.duplicates} not used (another shop is cheaper or the same), ${x.adopted} revived, ${x.ambiguous} ambiguous`
 
-  for (const p of products) {
-    const name = String(p?.name || '').trim()
-    const price = Number(p?.price)
-    if (!name && !(Number.isFinite(price) && price)) {
-      skip++
-      continue
+// One printer for the preview and the real run, so the two read the same.
+function printSummary(s) {
+  const verb = (dry, done) => (s.dryRun ? dry : done)
+  for (const h of s.hosts) {
+    const pr = Number.isFinite(h.rank) ? `priority ${h.rank + 1}` : 'no priority'
+    console.log(`\n${h.host}  (${pr}, ${h.products} listing(s))`)
+    console.log(
+      `  ${h.created} new · ${h.updated} updated` + (h.skipped ? ` · ${h.skipped} skipped (no name and no price)` : ''),
+    )
+    const cross = [
+      h.duplicates && `${h.duplicates} already in the catalog, cheaper or the same at another shop — ${verb('would not be', 'not')} used`,
+      h.outbid && `${h.outbid} of this shop's products ${verb('would move', 'moved')} to a shop selling them for less`,
+      h.takenOver && `${h.takenOver} ${verb('would now be', 'now')} priced from this shop — it is the cheapest`,
+      h.adopted && `${h.adopted} revived: dropped by the shop they came from, still sold here`,
+      h.ambiguous && `${h.ambiguous} match several products at once — left alone`,
+      h.unfiled && `${h.unfiled} new product(s) no rule could file — ${verb('would import', 'imported')} HIDDEN, see below`,
+    ].filter(Boolean)
+    for (const line of cross) console.log(`  ${line}`)
+
+    const linked = h.examples.filter((e) => e.kind !== 'new')
+    const label = { skip: 'same as', outbid: 'now from', ambiguous: 'matches', adopt: 'revives', takeover: 'cheapest for' }
+    for (const e of linked.slice(0, 10)) {
+      const m = (e.matched || []).map((x) => `#${x.id} ${x.name} [${x.host}]`).join('  |  ')
+      const price = e.price ? ` $${e.price}` : ''
+      console.log(`    · ${e.name}${price}\n        ${label[e.kind] || e.kind} ${m}${e.reason ? `  (${e.reason})` : ''}`)
     }
-    const url = String(p?.url || '').trim()
-    if (url) {
-      const { rows } = await query(
-        `SELECT 1 FROM products WHERE source_url = $1 OR source_url = $2 LIMIT 1`,
-        [normalizeUrl(url), url],
-      )
-      rows[0] ? update++ : create++
-    } else create++
+    if (linked.length > 10) console.log(`    … and ${linked.length - 10} more`)
 
-    const rawPath =
-      Array.isArray(p.category_path) && p.category_path.length
-        ? p.category_path
-        : Array.isArray(p.categories) && p.categories.length
-          ? [cleanCategoryName(p.categories[0])]
-          : []
-    for (const nm of rawPath.slice(0, 2)) {
-      const clean = cleanCategoryName(nm)
-      const s = slugify(clean)
-      if (s) catNames.set(s, clean)
+    const d = h.delisted
+    if (!d) continue
+    if (d.skipped) {
+      console.log(`  delisting: skipped — this run's scrape of ${h.host} is not complete enough to mirror`)
+    } else if (d.aborted) {
+      console.log(`  delisting: REFUSED — ${d.aborted}`)
+    } else if (!d.checked && !d.missing) {
+      console.log(`  delisting: nothing was listed from here before this run`)
+    } else {
+      console.log(
+        `  delisting: we still list ${d.checked} from here; this run saw ${d.covered} (${Math.round(d.ratio * 100)}%) — ` +
+          `${d.hidden} ${verb('would be hidden', 'hidden')}, ${d.restored} ${verb('would come back', 'back on sale')}`,
+      )
+      for (const n of d.hiddenNames.slice(0, 25)) console.log(`              - ${n}`)
+      if (d.hiddenNames.length > 25) console.log(`              … and ${d.hiddenNames.length - 25} more`)
     }
   }
 
-  const slugs = [...catNames.keys()]
+  // The lists a person should look at. None of them changed anything live.
+  const { possible, collisions, unfiled } = s.review
+  if (unfiled?.length) {
+    console.log(`\nnot filed (${unfiled.length}) — imported hidden; give each a category in /admin/products and show it:`)
+    for (const u of unfiled.slice(0, 15)) console.log(`    ${u.name}`)
+    if (unfiled.length > 15) console.log(`    … and ${unfiled.length - 15} more (see --report)`)
+  }
+  if (possible.length) {
+    console.log(`\npossible duplicates (${possible.length}) — new products that read like one another shop supplies.`)
+    console.log('  Not merged: no part number or barcode proves it. Check these, and hide the one you do not want:')
+    for (const d of possible.slice(0, 15)) {
+      console.log(`    ${d.score.toFixed(2)}  ${d.listing.name} [${d.listing.host}]\n          ~ #${d.product.id} ${d.product.name} [${d.product.host}]`)
+    }
+    if (possible.length > 15) console.log(`    … and ${possible.length - 15} more (see --report)`)
+  }
+  if (collisions.length) {
+    console.log(`\ncode collisions (${collisions.length}) — share a code with another shop's product but were NOT merged:`)
+    for (const c of collisions.slice(0, 10)) {
+      console.log(`    ${c.listing.name}\n          vs #${c.product.id} ${c.product.name} [${c.product.host}] — ${c.why} (${c.keys.join(', ')})`)
+    }
+    if (collisions.length > 10) console.log(`    … and ${collisions.length - 10} more (see --report)`)
+  }
+}
+
+function writeReport(s) {
+  if (!opts.report) return
+  fs.writeFileSync(path.resolve(opts.report), JSON.stringify(s, null, 2))
+  console.log(`\nfull report: ${path.resolve(opts.report)}`)
+}
+
+const ingestOptions = {
+  delist: opts.delist,
+  delistFloor: opts.delistFloor,
+  priority: opts.priority,
+  delistSkip: opts.delistSkip,
+}
+
+if (opts.dryRun) {
+  // The real ingest, walking the same in-memory catalog through the same
+  // decisions, with every write switched off. What it prints is what the real
+  // run will do — not an estimate of it.
+  const s = await ingestProducts(products, { ...ingestOptions, dryRun: true })
+
+  console.log('\n-- dry run, nothing was written ------------------------------')
+  console.log(`products:   ${s.created} new, ${s.updated} updated, ${s.skipped} skipped (no name and no price)`)
+  console.log(`            ${crossLine(s.cross)}`)
+  if (s.unpriced) console.log(`            ${s.unpriced} of the new ones have no price — they would import HIDDEN`)
+  if (s.unfiled) console.log(`            ${s.unfiled} of the new ones could not be filed — they would import HIDDEN`)
+  printSummary(s)
+
+  // Proof that the categories you gave images to are only ever matched, never
+  // rewritten.
+  const slugs = s.categorySlugs
   const { rows: existing } = await query(
     `SELECT slug, name, image_url FROM categories WHERE slug = ANY($1::text[])`,
     [slugs],
   )
   const withImage = existing.filter((r) => r.image_url).length
-
-  console.log('\n-- dry run, nothing was written ------------------------------')
-  console.log(`products:   ~${create} new, ~${update} updated, ${skip} skipped (no name and no price)`)
-  console.log(`categories: ${slugs.length} referenced — ${existing.length} already exist, ${slugs.length - existing.length} would be created`)
+  console.log(`\ncategories: ${slugs.length} referenced — ${existing.length} already exist, ${slugs.length - existing.length} would be created`)
   console.log(`            ${withImage} of the existing ones have an image; the import keeps every one of them`)
   console.log('            (it only ever inserts a missing slug — name, image, sort and visibility are left alone)')
-
-  // The same read the real --delist run does, so this is the actual list.
-  //
-  // One known overstatement: a product the shop re-slugged shows up here as
-  // both "new" and "would hide", because this preview reads the database as it
-  // stands. The real run matches it on source_sku first, updates the row in
-  // place and hides nothing. It errs towards looking more destructive than it
-  // is, which is the right direction for a preview to be wrong in.
-  const { hosts, owned, active, missing } = await findDelisted(products)
-  if (owned.length) {
-    // Coverage is measured against what we still list, matching applyDelist —
-    // already-delisted rows are settled and belong in neither side of the ratio.
-    const covered = active.length - missing.filter((r) => !r.delisted_at).length
-    const pct = active.length ? Math.round((covered / active.length) * 100) : 100
-    console.log(`\ndelisting:  we still list ${active.length} product(s) from ${hosts.join(', ')}; this file covers ${covered} (${pct}%)`)
-    if (!opts.delist) {
-      console.log(`            ${missing.length} not in the file — run with --delist to hide them, otherwise they stay live`)
-    } else if (pct / 100 < opts.delistFloor) {
-      console.log(`            below the ${Math.round(opts.delistFloor * 100)}% floor — --delist would refuse and hide NOTHING`)
-    } else {
-      // Same rule as applyDelist: live and unstamped only, so this list is
-      // exactly what the real run would touch.
-      const live = missing.filter((r) => r.visible && !r.delisted_at)
-      const kept = missing.length - live.length
-      console.log(`            --delist would hide ${live.length}${kept ? ` (${kept} already hidden, or kept live by hand)` : ''}:`)
-      for (const r of live.slice(0, 25)) console.log(`              · ${r.name}`)
-      if (live.length > 25) console.log(`              … and ${live.length - 25} more`)
-      const gone = new Set(missing)
-      const back = owned.filter((r) => r.delisted_at && !gone.has(r)).length
-      if (back) console.log(`            and un-hide ${back} that the shop lists again`)
-    }
-  }
+  const fresh = slugs.filter((sl) => !existing.some((r) => r.slug === sl))
+  if (fresh.length) console.log(`            new: ${fresh.slice(0, 30).join(', ')}${fresh.length > 30 ? ', …' : ''}`)
 
   console.log('\nNote: a product that the scrape puts in a category will be moved there, so a')
   console.log('manual re-categorisation in the admin is the one edit a re-import can overwrite.')
+  console.log('(Products another shop already supplies keep their category — only their own shop re-files them.)')
+  writeReport(s)
   await pool.end()
   process.exit(0)
 }
@@ -346,15 +408,20 @@ console.log(`\ncategories: ${categoriesBefore.length} rows, ${imagesBefore} with
 // sync script reads that to tell you the mirror is incomplete.
 let delistFailed = false
 console.log('\nImporting…')
-const summary = await ingestProducts(products, { delist: opts.delist, delistFloor: opts.delistFloor })
+const summary = await ingestProducts(products, ingestOptions)
 console.log(
   `Done. ${summary.created} new, ${summary.updated} updated, ${summary.skipped} skipped · ` +
     `${summary.brands} brand(s), ${summary.categories} categor(ies)` +
     (summary.placeholders ? ` · ${summary.placeholders} placeholder image(s) not imported` : '') +
     '.',
 )
+console.log(`Across shops: ${crossLine(summary.cross)}.`)
+printSummary(summary)
 if (summary.unpriced) {
-  console.log(`${summary.unpriced} new product(s) had no price — imported HIDDEN, price them in /admin/products.`)
+  console.log(`\n${summary.unpriced} new product(s) had no price — imported HIDDEN, price them in /admin/products.`)
+}
+if (summary.unfiled) {
+  console.log(`${summary.unfiled} new product(s) could not be filed — imported HIDDEN, give them a category in /admin/products.`)
 }
 if (summary.delisted) {
   const d = summary.delisted
@@ -365,14 +432,15 @@ if (summary.delisted) {
     console.log('The products above were still imported. Re-run the scrape, or lower --delist-floor if you')
     console.log('really did mean to drop that much of the catalog.')
     delistFailed = true
-  } else {
+  } else if (d.hosts.length) {
     console.log(
-      `delisted: ${d.hidden} product(s) hidden (gone from ${d.hosts.join(', ')}), ` +
+      `\ndelisted: ${d.hidden} product(s) hidden (gone from ${d.hosts.join(', ')}), ` +
         `${d.restored} un-hidden (listed again) — of ${d.checked} we still listed from there.`,
     )
     if (d.hidden) console.log('          they keep their photos and order history; un-hide any of them in /admin/products.')
   }
 }
+writeReport(summary)
 
 // Drop any placeholder an EARLIER import already stored — the logo rows are
 // there under their localized name, which is a hash of the source URL, so the
@@ -438,4 +506,6 @@ if (opts.purge) {
 }
 
 await pool.end()
-if (delistFailed) process.exit(3)
+// Exit code, not process.exit(): the purge's fetch may still be closing its
+// socket, and exiting under it aborts the process on Windows (see staging).
+if (delistFailed) process.exitCode = 3

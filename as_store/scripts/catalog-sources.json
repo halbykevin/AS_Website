@@ -1,0 +1,24 @@
+{
+  "about": "Shops the catalog sync pulls from (npm run sync-catalog). A product several shops sell is ONE product at the CHEAPEST price, listed from that shop (owner's call, 2026-11-30). The order below only breaks ties (same price: the shop already listing it, then the first here) and decides whose last-known price still counts on a day a shop isn't scraped — only enabled shops'. A disabled shop is not synced by default (name it with --source to try it). Optional per shop: workers (parallel fetches, default 10), maxImages (photos per product, default 8), skuSuffix (regex for the shop's own codes appended to the maker's part number), categories: \"classify\" (file products into the store's categories by title instead of the shop's own trail). See as_store/OFFLINE-IMPORT.md.",
+  "sources": [
+    {
+      "key": "pacmax",
+      "label": "Pacmax",
+      "url": "https://pacmax.me",
+      "mode": "site",
+      "enabled": true
+    },
+    {
+      "key": "961souq",
+      "label": "961 Souq",
+      "url": "https://961souq.com",
+      "mode": "site",
+      "enabled": true,
+      "workers": 4,
+      "skuSuffix": "-[A-Z0-9]{1,4}-[A-Z]{1,3}(?:-\\d+)?$",
+      "categories": "classify",
+      "exclude": ["Home & Lifestyle"],
+      "note": "~13,500 Shopify products, USD, brand + SKU on nearly all, no category and no barcode on its pages. SKUs are the maker's part number plus 961souq codes ('83N30010US-R1-M'); skuSuffix recovers it, which is how its products are matched to pacmax's (~2.5-4% overlap on samples, 2026-11-30, all genuine). Filed by title into the store's own categories; only what AS sells is taken (owner's call, 2026-11-30): anything filed under Home & Lifestyle — cosmetics, appliances, toys, smart home, scooters — and anything no rule identifies is left out. It challenges curl but serves the scraper normally — check it with `scrape.py --probe`, never curl."
+    }
+  ]
+}

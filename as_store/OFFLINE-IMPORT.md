@@ -13,21 +13,113 @@ npm run sync-catalog
 ```
 
 [`scripts/sync-catalog.mjs`](scripts/sync-catalog.mjs) does the whole thing: scrapes
-the shop, downloads the photos, sends up only the ones the server doesn't already
-have, backs the live database up, shows you a dry run, asks, then imports, hides
-whatever the shop has stopped selling, and clears the storefront cache. It reads the
-VPS target from `deploy.env`, the same file `npm run deploy` uses.
+every shop in [`scripts/catalog-sources.json`](scripts/catalog-sources.json),
+downloads the photos, sends up only the ones the server doesn't already have, backs
+the live database up, shows you a dry run, asks, then imports, hides whatever a shop
+has stopped selling, and clears the storefront cache. It reads the VPS target from
+`deploy.env`, the same file `npm run deploy` uses.
 
 ```
---url <url>     shop to scrape         (default https://pacmax.me)
+--source <keys> only these shops (default: every enabled one in catalog-sources.json)
+--url <url>     one shop by address instead
+--list          show the configured shops
+--local         import into a LOCAL database instead of the live store (see below)
 --mode <mode>   site | auto | crawl | single   (default site = whole catalog)
---limit <n>     stop after n products
+--limit <n>     stop after n products per shop
 --reuse <dir>   skip the scrape, use a run folder you already have
---no-delist     keep products the shop no longer sells (default: hide them)
+--no-delist     keep products a shop no longer sells (default: hide them)
 --dry-run       stop after showing what would change
 --yes           don't ask before writing
 --deploy        ship the import tool to the VPS first, if it isn't there yet
 ```
+
+### Try it locally first: `--local`
+
+```powershell
+npm run sync-catalog -- --local --source pacmax,961souq --limit 60 --dry-run
+```
+
+`--local` runs every step against a database on this machine — `DATABASE_URL` if
+set, else `as_store/server/.env` — and copies the photos into that API's
+`UPLOAD_DIR`. Nothing is sent to the VPS. It takes a `pg_dump` first when it can
+find one. Point `DATABASE_URL` at a scratch copy to keep your dev data as it is:
+
+```powershell
+psql -d postgres -c "CREATE DATABASE as_store_synctest TEMPLATE as_store"
+$env:DATABASE_URL = "postgres://postgres:…@127.0.0.1:5432/as_store_synctest"
+npm run sync-catalog -- --local --reuse <a run folder> --yes
+```
+
+## Several shops, one catalog
+
+The shops are listed in [`scripts/catalog-sources.json`](scripts/catalog-sources.json)
+— today pacmax.me and 961souq.com. Adding one is an entry there, then a
+`--local --dry-run`.
+
+**A product two shops sell is one product.** The import recognises it by the
+manufacturer's **part number or barcode**, or by an identical title from the same
+brand that names a number (a capacity, a size, a model) — never by a looser title,
+because two configs of one laptop differ by a single word and a title match would
+sell one at the other's price. The rules are in
+[`server/src/catalogMatch.js`](server/src/catalogMatch.js) (tested in
+`server/test/catalog-match.test.js`): a shared code only counts if the brands agree,
+and a weak code (letters-only, a long number that isn't a barcode, a title) needs the
+same brand named on both sides.
+
+**The cheapest shop sets it** (the owner's call). Every listing of every shop is
+resolved first; then, per product, the cheapest priced offer sets the price, name and
+description, so the order shops are imported in cannot change the answer:
+
+| Situation | What happens |
+|---|---|
+| Another shop lists a product cheaper | it now sets the product (its price, its copy); the product keeps its category and photos |
+| Another shop lists it dearer, or at the same price | not used — nothing written |
+| A shop drops a product that another shop still sells | the other shop's listing takes it over the same run — never hidden |
+| A shop isn't scraped today, or its scrape is partial | its **last-known price** still competes (only for shops in the config) |
+| A listing has no price | never wins, never revives a product |
+| The product was hidden by a person, or made by hand in the admin | left alone — never duplicated, never touched |
+| One code matches several products | a part number beats a title, one live product beats its hidden twin; otherwise left alone and listed |
+
+The order in the config only breaks ties (same price: the shop already listing it,
+then the first in the list).
+
+**Categories from the title.** A shop whose pages name no category —
+`"categories": "classify"`, 961souq — is filed into the store's own categories by
+[`server/src/catalogCategories.js`](server/src/catalogCategories.js) (tested in
+`server/test/catalog-categories.test.js`), which also files any listing that arrives
+without one. Its rules follow pacmax's conventions (monitors under PC Components,
+networking under Components & Storage, printers under Peripherals); their **order** is
+the design — "Case for iPhone 16" is a case, "PS5 Slim with 2 Controllers" a console.
+
+**Only what AS sells.** `"exclude": ["Home & Lifestyle"]` leaves out everything the
+classifier files there — cosmetics, appliances, LEGO and toys, smart home, scooters —
+and anything it cannot identify. Those products are never imported (one imported
+before is delisted like anything else the shop stopped offering). The sync prints how
+many it kept and what it left out.
+
+**Review lists, never acted on automatically**, in the dry run and the import's
+`--report` JSON (`import-report.json` in the run folder):
+
+- *possible duplicates* — new products that read like one another shop supplies (same
+  brand, same numbers, most of the same words), but no code proves it;
+- *code collisions* — a shared code the guards refused (different brands, nothing in
+  common), which is how a bad SKU shows itself;
+- *not filed* — new products no rule could categorise (from a shop that isn't
+  classified and excluded): they import hidden until someone gives them a category.
+
+**A shop's own SKU convention** goes in its entry. 961souq sells Lenovo's
+`83N30010US` as `83N30010US-R1-M`; `skuSuffix` (a regex) strips the shop's codes to
+recover the part number other shops use. `maxImages` caps photos per product, and
+`workers` sets how hard the scrape leans on that shop.
+
+**Bot walls.** Before scraping, each shop is asked for one page by the scraper itself
+(`scrape.py --probe` — same client, same headers, same robots.txt check). A shop
+answering with a bot challenge is skipped with that reason, and a scrape that starts
+being challenged stops and exports nothing. The scraper never tries to get past one:
+that is the business saying no, and the way in is a product feed or an allowlist
+from them. (Ask with the scraper's client, not curl or a browser — bot walls sort
+clients by fingerprint: 961souq challenges curl but serves the scraper normally.)
+The scraper also honours a `Crawl-delay` that robots.txt sets for it.
 
 **The very first run needs `--deploy`**, because the VPS only ever gets code by
 pulling the branch:
@@ -55,7 +147,7 @@ dropped (see [Delisting](#delisting-what-the-shop-stopped-selling)):
 |---|---|
 | **Category & subcategory images** (`categories.image_url`) | **Never written**, and verified afterwards — see the safety net below. A category is matched by slug; a slug that already exists keeps its image, its name, its tagline, sort order, visibility and nav flag. Only a genuinely new slug is inserted (with an empty image). |
 | Existing product images | Kept. New photos are added to the gallery, duplicates are ignored (`ON CONFLICT DO NOTHING`) — nothing is replaced. The **one** deletion the import performs is placeholder images; see below. |
-| Products, brands | Matched on `source_url`, so a re-run updates instead of duplicating. Name, tagline, description, specs and price are overwritten from the scrape. |
+| Products, brands | Matched on `source_url`, then the shop's SKU, then (across shops) part number / barcode — so a re-run, a re-slugged page or a second shop selling the same thing updates instead of duplicating. Name, tagline, description, specs and price are overwritten from the owning shop's scrape. |
 | Product category | **Overwritten** when the scrape has one. This is the single manual edit a re-import can undo — if you re-filed a product by hand in the admin, it moves back. |
 | Products the scrape didn't find | **Hidden** on a whole-catalog run (`--delist`, on by default in `sync-catalog`), never deleted. Scoped to the shop that was scraped. |
 | Products you added by hand | Untouched, always. They have no `source_url`, so delisting cannot see them. Same for anything imported from a different shop. |
@@ -224,12 +316,19 @@ node src/import-scrape.js <products.json | run-dir> [options]
   --stage-images <dir>  Only download the photos, into <dir>. Never touches the DB.
   --dry-run             Report what the import would change. Read-only.
   --purge               Purge the storefront cache after a successful import.
-  --delist              Hide the products this file does not contain. Whole-catalog
-                        scrapes only; refuses to run alongside --limit.
-  --delist-floor <0-1>  Coverage --delist demands before it trusts the file (0.5).
+  --delist              Hide the products this file does not contain, per shop.
+                        Whole-catalog scrapes only; refuses to run alongside --limit.
+  --delist-floor <0-1>  Coverage --delist demands of each shop before it trusts
+                        the file (0.5).
+  --delist-skip <hosts> Shops --delist must leave alone (their scrape was partial).
+  --priority <hosts>    Shops in priority order, highest first (see above).
+  --report <file>       Write the full summary, review lists included, as JSON.
   --workers <n>         Parallel image downloads (default 6).
   --limit <n>           Only handle the first n products of the file.
 ```
+
+`--dry-run` walks the same in-memory catalog through the same decisions as the real
+run with every write switched off, so its numbers are exact, not estimates.
 
 A previous run's folder works as the argument too — `server/scrapes/<job-id>` is where
 the admin tool leaves its `products.json`.

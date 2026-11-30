@@ -11,6 +11,18 @@ import { fileURLToPath } from 'node:url'
 import { randomUUID, createHash } from 'node:crypto'
 import { query } from './db.js'
 import { requireAuth } from './auth.js'
+import {
+  normalizeUrl,
+  hostOf,
+  identityKeys,
+  createIndex,
+  indexPut,
+  planListings,
+  delistPlan,
+  rankHosts,
+  possibleDuplicates,
+} from './catalogMatch.js'
+import { classifyProduct } from './catalogCategories.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -35,25 +47,9 @@ const jobs = new Map()
 export const slugify = (s) =>
   String(s).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
 
-// Normalize a product URL so re-imports can't create duplicates via trivially
-// different forms of the same address: trailing slash, #fragment, www., host
-// case, and %-encoding (e.g. %e2%80%b3 vs the literal ″). The result is only an
-// identity key for dedupe, never re-fetched.
-export function normalizeUrl(raw) {
-  if (!raw) return ''
-  try {
-    const u = new URL(String(raw).trim())
-    u.hash = ''
-    u.hostname = u.hostname.replace(/^www\./i, '').toLowerCase()
-    let path = u.pathname.replace(/\/+$/, '')
-    try { path = decodeURIComponent(path) } catch { /* malformed — keep raw */ }
-    let search = u.search
-    try { search = decodeURIComponent(search) } catch { /* malformed — keep raw */ }
-    return `${u.protocol}//${u.hostname}${path}${search}`
-  } catch {
-    return String(raw).trim()
-  }
-}
+// Identity — urls, part numbers, barcodes, and the decision of which product a
+// listing is — lives in catalogMatch.js, pure and tested on its own.
+export { normalizeUrl, hostOf }
 
 // --- Image self-hosting ----------------------------------------------------
 // Product photos are scraped from other shops (pacmax.me etc.). Hotlinking them
@@ -250,6 +246,47 @@ function buildArgs(opts, outDir) {
   return args
 }
 
+// ---- Delisting: what the source shop no longer sells -----------------------
+// The upsert is additive, so on its own the catalog only ever grows: a product
+// the shop dropped keeps selling here, at a price nobody honours any more.
+// Delisting makes a full-site sync a mirror instead — per shop, each with its
+// own coverage guard (delistPlan in catalogMatch.js).
+//
+// Hiding, never deleting. `visible = false` takes it off the storefront, the
+// app, search and the sitemap — which is what "removed" means to a customer —
+// while the row, its photos and the link from every past order survive, and a
+// wrong call costs one click to undo. See db/schema.sql (`delisted_at`).
+
+// Every product's identity, as the import needs it. Read once per run.
+export async function loadCatalogIndex() {
+  const { rows } = await query(
+    `SELECT p.id, p.name, p.price, p.visible, p.delisted_at, p.source_url, p.source_sku, p.source_keys,
+            p.mpn, p.gtin, COALESCE(b.name, '') AS brand
+       FROM products p LEFT JOIN brands b ON b.id = p.brand_id
+      ORDER BY p.id`,
+  )
+  return createIndex(
+    rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      brand: r.brand,
+      // The live price: what another shop's offer has to beat (cheapest wins).
+      price: Number(r.price) || 0,
+      sourceUrl: r.source_url || '',
+      sourceSku: r.source_sku || '',
+      visible: r.visible,
+      delistedAt: r.delisted_at,
+      // The codes the shop(s) sold it under, plus whatever staff typed into
+      // the product's own MPN/GTIN — so a product made by hand with its barcode
+      // filled in is never imported a second time from a shop.
+      keys: new Set([
+        ...(r.source_keys || []),
+        ...identityKeys({ sku: r.source_sku, mpn: r.mpn, gtin: r.gtin, name: r.name, brand: r.brand }),
+      ]),
+    })),
+  )
+}
+
 // ---- Ingest a scraped products.json array into the catalog ----
 async function uniqueSlug(base) {
   const root = slugify(base) || 'product'
@@ -263,314 +300,448 @@ async function uniqueSlug(base) {
   }
 }
 
-// ---- Delisting: what the source shop no longer sells -----------------------
-// The upsert above is additive, so on its own the catalog only ever grows: a
-// product the shop dropped keeps selling here, at a price nobody honours any
-// more. These two functions make a full-site sync a mirror instead.
-//
-// Hiding, never deleting. `visible = false` takes it off the storefront, the
-// app, search and the sitemap — which is what "removed" means to a customer —
-// while the row, its photos and the link from every past order survive, and a
-// wrong call costs one click to undo. See db/schema.sql (`delisted_at`).
-
-export const hostOf = (url) => {
-  try {
-    return new URL(String(url)).hostname.replace(/^www\./i, '').toLowerCase()
-  } catch {
-    return ''
-  }
-}
-
-// Read-only: which of our products from the scraped shop(s) were not in this
-// run. Identity is the normalized source url, the same key the upsert matches
-// on — so "seen" here means exactly "upserted above", and --dry-run can report
-// the real answer without writing anything.
-export async function findDelisted(products) {
+// Category hierarchy: prefer the breadcrumb path (parent → leaf), fall back to
+// the flat JSON-LD category. Cleaned, blanks dropped, de-duped by slug (avoids
+// a self-parent), capped at 2 levels.
+function categoryPathNames(p) {
+  const rawPath =
+    Array.isArray(p.category_path) && p.category_path.length
+      ? p.category_path
+      : Array.isArray(p.categories) && p.categories.length
+        ? [cleanCategoryName(p.categories[0])]
+        : []
+  const names = []
   const seen = new Set()
-  const hosts = new Set()
-  for (const p of Array.isArray(products) ? products : []) {
-    const url = normalizeUrl(p?.url || '')
-    if (!url) continue
-    seen.add(url)
-    const h = hostOf(url)
-    if (h) hosts.add(h)
-  }
-  if (!hosts.size) return { hosts: [], owned: [], active: [], missing: [], seen: 0 }
-
-  // Scope: only products imported from the host(s) this run actually covered.
-  // A hand-made product has source_url '' and can never match, and neither can
-  // one imported from a different shop.
-  //
-  // Anchored at the host rather than LIKE '%//host/%': that pattern needs a
-  // slash straight after the hostname, and a shop on plain WordPress permalinks
-  // stores as `https://pacmax.me?product=slug` — a `?`. It matched 0 of the 1787
-  // pacmax rows we held, so the mirror ran, reported "on", and hid nothing, for
-  // every run until 2026-08-26. Match the host and whatever legally follows it
-  // (`/`, `?`, `#`, or end of string), with or without the www.
-  const escaped = [...hosts].map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const hostRe = `^https?://(www\\.)?(${escaped.join('|')})([/?#]|$)`
-  const { rows: owned } = await query(
-    `SELECT id, name, price, visible, delisted_at, source_url, source_sku
-       FROM products
-      WHERE source_url <> '' AND source_url ~* $1
-      ORDER BY name`,
-    [hostRe],
-  )
-  const missing = owned.filter((r) => !seen.has(normalizeUrl(r.source_url)))
-  // What we currently present as sellable from that shop — i.e. everything we
-  // have NOT already delisted. This, not `owned`, is what the coverage floor
-  // measures against; see applyDelist.
-  const active = owned.filter((r) => !r.delisted_at)
-  return { hosts: [...hosts], owned, active, missing, seen: seen.size }
-}
-
-// Hide what the shop no longer lists, restore what came back.
-//
-// `floor` is the guard that matters: a scrape that dies halfway, gets
-// rate-limited, or was run with --limit produces a short file that is
-// indistinguishable from a mass delisting. Below this much coverage, the run is
-// treated as incomplete and nothing is hidden.
-//
-// Coverage is measured against what we still list from that shop (`active`),
-// not against everything we ever imported from it. Counting the already-hidden
-// rows in the denominator makes the ratio fall permanently the first time a
-// shop shrinks: after pacmax.me went from 1787 products to 384, a complete
-// scrape of all 384 would have scored 21% forever and refused every future run
-// — the guard would have switched itself off precisely once mirroring started
-// working. Against `active` a complete scrape scores 100%, and a half-finished
-// one still scores 50%, which is the case the floor is actually for.
-export async function applyDelist(products, { floor = 0.5 } = {}) {
-  const { hosts, owned, active, missing } = await findDelisted(products)
-  const base = { hosts, checked: active.length, hidden: 0, restored: 0, missing: missing.length }
-  if (!hosts.length) return { ...base, aborted: 'the scrape produced no usable product urls' }
-  if (!owned.length) return base
-
-  const missingActive = missing.filter((r) => !r.delisted_at).length
-  const covered = active.length - missingActive
-  const ratio = active.length ? covered / active.length : 1
-  if (ratio < floor) {
-    return {
-      ...base,
-      aborted:
-        `the scrape covered only ${covered} of the ${active.length} product(s) we still list from ` +
-        `${hosts.join(', ')} (${Math.round(ratio * 100)}%, floor ${Math.round(floor * 100)}%) — ` +
-        `too incomplete to tell a delisting from a failed crawl`,
-      ratio,
+  for (const nm of rawPath) {
+    const clean = cleanCategoryName(nm)
+    const s = slugify(clean)
+    if (clean && s && !seen.has(s)) {
+      seen.add(s)
+      names.push(clean)
     }
+    if (names.length >= 2) break
   }
-
-  // Hide only a product that is live and unstamped. Those two conditions are
-  // what keep a person's decision from being overwritten, in both directions:
-  //
-  //   visible = false, delisted_at IS NULL  someone hid it by hand → not ours to
-  //                                         stamp, and so never auto-restored
-  //   visible = true,  delisted_at NOT NULL only reachable by an admin un-hiding
-  //                                         a product we delisted → they want it
-  //                                         sold anyway; leave it alone
-  if (missing.length) {
-    const { rowCount } = await query(
-      `UPDATE products SET visible = false, delisted_at = now()
-        WHERE id = ANY($1::int[]) AND visible = true AND delisted_at IS NULL`,
-      [missing.map((r) => r.id)],
-    )
-    base.hidden = rowCount
-  }
-
-  // Back on the shop: undo our own hide, and only ours.
-  const gone = new Set(missing)
-  const back = owned.filter((r) => r.delisted_at && !gone.has(r)).map((r) => r.id)
-  if (back.length) {
-    const { rowCount } = await query(
-      `UPDATE products SET visible = true, delisted_at = NULL WHERE id = ANY($1::int[])`,
-      [back],
-    )
-    base.restored = rowCount
-  }
-  return base
+  return names
 }
 
-export async function ingestProducts(products, { delist = false, delistFloor = 0.5 } = {}) {
+// Build each level, link child → parent, return the LEAF (most specific) id.
+// Only ever inserts a missing slug: an existing category keeps its name, image
+// and parent (see OFFLINE-IMPORT.md, the category safety net).
+async function upsertCategoryPath(names) {
+  let parentId = null
+  let categoryId = null
+  for (const nm of names) {
+    const { rows } = await query(
+      `INSERT INTO categories (name, slug, parent_id) VALUES ($1,$2,$3)
+       ON CONFLICT (slug) DO UPDATE SET
+          name = categories.name,
+          parent_id = COALESCE(categories.parent_id, EXCLUDED.parent_id)
+       RETURNING id`,
+      [nm, slugify(nm), parentId],
+    )
+    parentId = rows[0].id
+    categoryId = rows[0].id
+  }
+  return categoryId
+}
+
+async function upsertBrand(name) {
+  const slug = slugify(name)
+  if (!name || !slug) return null
+  const { rows } = await query(
+    `INSERT INTO brands (name, slug) VALUES ($1,$2)
+     ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+    [name, slug],
+  )
+  return rows[0].id
+}
+
+// Images (cap to keep galleries sane) — download each onto our own /uploads so
+// we never hotlink the source shop. Falls back to the remote url if a download
+// fails so a product still shows a photo. Non-destructive (ON CONFLICT DO
+// NOTHING) so admin-added images survive a re-scrape.
+async function addImages(productId, images, title) {
+  let sort = 0
+  for (const remote of images.slice(0, 8)) {
+    const url = (await localizeImage(remote)) || remote
+    await query(
+      `INSERT INTO product_images (product_id, url, alt, sort)
+       VALUES ($1,$2,$3,$4) ON CONFLICT (product_id, url) DO NOTHING`,
+      [productId, url, title, sort++],
+    )
+  }
+}
+
+// One scraped record, decoded and normalized once, for both the decision and
+// the write.
+function prepareListing(p) {
+  const name = stripSiteSuffix(decodeEntities(p?.name || '').trim(), p?.url)
+  const price = num(p?.price, 0) || 0
+  const description = decodeEntities(p?.description || '').trim()
+  // Spec rows arrive as [[label, value], ...]; keep only clean 2-string pairs.
+  const specs = Array.isArray(p?.specs)
+    ? p.specs
+        .filter((r) => Array.isArray(r) && r.length >= 2)
+        .map((r) => [decodeEntities(String(r[0])).trim(), decodeEntities(String(r[1])).trim()])
+        .filter((r) => r[0] && r[1])
+    : []
+  const url = normalizeUrl(p?.url || '')
+  const allImages = Array.isArray(p?.images) ? p.images.filter(Boolean) : []
+  const images = allImages.filter((u) => !isPlaceholderImage(u))
+  const sku = decodeEntities(String(p?.sku ?? '')).trim()
+  const text = (v) => decodeEntities(String(v ?? '')).trim()
+  const brand = text(p?.brand)
+  // The shop's own category trail when it has one; otherwise read one off the
+  // title, into the store's own categories (catalogCategories.js). What that
+  // cannot file either is imported hidden — never live without a category.
+  let categoryNames = categoryPathNames(p || {})
+  let unfiled = Boolean(p?.unfiled)
+  if (!categoryNames.length && !unfiled) {
+    const c = classifyProduct({ name, brand })
+    if (c) categoryNames = c.path
+    else unfiled = true
+  }
+  return {
+    empty: !name && !price,
+    title: name || 'Untitled product',
+    name: name || 'Untitled product',
+    unfiled: unfiled && !categoryNames.length,
+    price,
+    description,
+    tagline: taglineFromDescription(description),
+    specs,
+    url,
+    rawUrl: String(p?.url || ''),
+    host: hostOf(url),
+    images,
+    placeholders: allImages.length - images.length,
+    sku,
+    brand,
+    categoryNames,
+    // The shop's SKU plus the manufacturer's MPN/GTIN when the page has them —
+    // what lets a second shop's listing be recognised as this product.
+    keys: identityKeys({ sku, mpn: text(p?.mpn), gtin: text(p?.gtin), name, brand }),
+  }
+}
+
+// Group a file's products by shop, in import order: the priority list first,
+// then any other shop in the order it appears in the file (a stable sort over
+// equal Infinity ranks); products with no url last.
+function groupByHost(products, rank) {
+  const groups = new Map()
+  for (const p of products) {
+    const h = hostOf(p?.url || '')
+    if (!groups.has(h)) groups.set(h, [])
+    groups.get(h).push(p)
+  }
+  // Infinity === Infinity, so unranked shops compare equal and keep file order.
+  const cmp = (a, b) => (a === b ? 0 : a < b ? -1 : 1)
+  return [...groups.entries()]
+    .map(([h, items], i) => ({ h, items, i }))
+    .sort((a, b) => cmp(!a.h, !b.h) || cmp(rank(a.h), rank(b.h)) || a.i - b.i)
+    .map(({ h, items }) => [h, items])
+}
+
+// Identity keys only accumulate (see indexPut in catalogMatch.js).
+const setKeys = (param) =>
+  `source_keys = ARRAY(SELECT DISTINCT k FROM unnest(COALESCE(source_keys, '{}') || ${param}::text[]) AS k)`
+
+/**
+ * Import scraped products — from one shop or several — into the catalog.
+ *
+ * Plan, then write. planListings() (catalogMatch.js) resolves every listing
+ * of every shop first — its own url, else its own shop's SKU, else the same
+ * product from another shop by part number / barcode — and only then decides,
+ * per product, whose offer sets it: THE CHEAPEST (the owner's call,
+ * 2026-11-30). A product two shops sell is ONE product, at the lower price,
+ * listed from that shop. `priority` (hosts, best first) only breaks ties and
+ * says whose last-known price still counts on a day that shop isn't scraped.
+ *
+ * Then each shop's delisting, against who owns what after the run: a product
+ * one shop dropped but another still sells has already moved to that shop, so
+ * it is never hidden.
+ *
+ * `dryRun` walks exactly the same plan against the same in-memory catalog and
+ * writes nothing — the preview is the real decision, not an estimate of it.
+ */
+export async function ingestProducts(
+  products,
+  { delist = false, delistFloor = 0.5, priority = [], delistSkip = [], dryRun = false } = {},
+) {
+  const list = Array.isArray(products) ? products : []
+  const rank = rankHosts(priority)
+  const noDelist = new Set(delistSkip.map((h) => String(h).toLowerCase().replace(/^www\./, '')))
+  const index = await loadCatalogIndex()
+
+  // Every listing, prepared once, in import order: shops by rank, then file order.
+  const groups = groupByHost(list, rank)
+  const hostsInRun = groups.map(([h]) => h).filter(Boolean)
+  const all = groups.flatMap(([, group]) => group.map(prepareListing))
+  const listings = all.filter((L) => !L.empty)
+
+  const summary = {
+    products: list.length,
+    created: 0,
+    updated: 0,
+    skipped: all.length - listings.length,
+    placeholders: listings.reduce((t, L) => t + L.placeholders, 0),
+    unpriced: 0,
+    unfiled: 0,
+    brands: 0,
+    categories: 0,
+    // Listings that were another shop's product: not used because another shop
+    // is cheaper (duplicates), its own product moved to a cheaper shop (outbid),
+    // matched several (ambiguous), revived a product its shop dropped (adopted),
+    // or set the price as the cheapest (takenOver).
+    cross: { duplicates: 0, outbid: 0, ambiguous: 0, adopted: 0, takenOver: 0 },
+    hosts: [],
+    delisted: null,
+    review: { possible: [], collisions: [], unfiled: [] },
+    dryRun,
+  }
+  const H = new Map()
+  for (const host of groups.map(([h]) => h)) {
+    const h = {
+      host: host || '(no url)',
+      rank: rank(host),
+      products: 0,
+      created: 0,
+      updated: 0,
+      skipped: 0,
+      duplicates: 0,
+      outbid: 0,
+      ambiguous: 0,
+      adopted: 0,
+      takenOver: 0,
+      unfiled: 0,
+      examples: [],
+      delisted: null,
+    }
+    H.set(host, h)
+    summary.hosts.push(h)
+  }
+  for (const L of all) {
+    const h = H.get(L.host)
+    h.products++
+    if (L.empty) h.skipped++
+  }
+
+  // ---- 1. plan -------------------------------------------------------------
+  const { decisions, outcomes } = planListings(index, listings, {
+    rank,
+    ranHosts: new Set(hostsInRun),
+    // A shop whose scrape we can't trust to be whole: not listing a product
+    // proves nothing, so its last-known price keeps standing.
+    partialHosts: new Set(delist ? [...noDelist] : hostsInRun),
+  })
+
+  // ---- 2. the report, from the plan -----------------------------------------
+  const brief = (rows) => (rows || []).filter(Boolean).map((x) => ({ id: x.id, name: x.name, host: x.host || 'made by hand' }))
+  outcomes.forEach((o) => {
+    const L = o.listing
+    const h = H.get(L.host)
+    for (const x of o.rejected || []) {
+      if (summary.review.collisions.length >= 200) break
+      summary.review.collisions.push({
+        listing: { name: L.name, url: L.url },
+        product: { id: x.product.id, name: x.product.name, host: x.product.host || 'made by hand' },
+        why: x.why,
+        keys: x.keys,
+      })
+    }
+    const example = (kind, extra = {}) => {
+      if (h.examples.length < 100) h.examples.push({ kind, name: L.name, url: L.url, ...extra })
+    }
+    switch (o.kind) {
+      case 'update': h.updated++; summary.updated++; break
+      case 'insert': h.created++; summary.created++; if (h.examples.filter((e) => e.kind === 'new').length < 25) example('new'); break
+      case 'adopt': h.adopted++; summary.cross.adopted++; example('adopt', { matched: brief([o.matched?.[0] || index.rows.get(o.id)]) }); break
+      case 'takeover': h.takenOver++; summary.cross.takenOver++; example('takeover', { matched: brief([index.rows.get(o.id)]), price: L.price }); break
+      case 'lost': {
+        const own = o.offerKind === 'url' || o.offerKind === 'sku'
+        const key = own ? 'outbid' : 'duplicates'
+        h[key]++
+        summary.cross[key]++
+        example(own ? 'outbid' : 'skip', { matched: brief(o.matched), reason: o.reason, price: L.price })
+        break
+      }
+      case 'skip': h.duplicates++; summary.cross.duplicates++; example('skip', { matched: brief(o.matched), reason: o.reason }); break
+      case 'ambiguous': h.ambiguous++; summary.cross.ambiguous++; example('ambiguous', { matched: brief(o.matched), reason: o.reason }); break
+    }
+  })
+
+  // ---- 3. write ---------------------------------------------------------------
   const brandSlugs = new Set()
   const catSlugs = new Set()
-  let created = 0
-  let updated = 0
-  let skipped = 0
-  let placeholders = 0
-  let unpriced = 0
+  const realId = new Map() // virtual 'new:N' -> products.id
+  const inserted = []
 
-  for (const p of Array.isArray(products) ? products : []) {
-    const name = stripSiteSuffix(decodeEntities(p?.name || '').trim(), p?.url)
-    const price = num(p?.price, 0) || 0
-    if (!name && !price) {
-      skipped++
+  // For what a product is filed under, the highest-priority shop that files
+  // it: pacmax's own tree before a title-classified guess. For the price, the
+  // winner — whichever shop that is.
+  const byRank = (offers) => [...offers].sort((a, b) => (rank(a.listing.host) === rank(b.listing.host) ? a.order - b.order : rank(a.listing.host) < rank(b.listing.host) ? -1 : 1))
+  const filedBy = (offers) => byRank(offers).find((o) => o.listing.categoryNames.length)?.listing
+  const brandBy = (W, offers) => W.brand || byRank(offers).find((o) => o.listing.brand)?.listing.brand || ''
+  const imagesBy = (W, offers) => (W.images.length ? W.images : byRank(offers).find((o) => o.listing.images.length)?.listing.images || [])
+
+  const ordered = decisions.filter((d) => d.winner).sort((a, b) => a.winner.order - b.winner.order)
+  for (const d of ordered) {
+    const W = d.winner.listing
+    const keys = [...new Set(d.offers.flatMap((o) => [...o.listing.keys]))]
+    const filer = d.action === 'update' ? W : filedBy(d.offers)
+    const categoryNames = filer?.categoryNames || []
+    const brand = d.action === 'update' ? W.brand : brandBy(W, d.offers)
+    if (d.action === 'update' || d.action === 'insert') {
+      if (brand && slugify(brand)) brandSlugs.add(slugify(brand))
+      for (const nm of categoryNames) catSlugs.add(slugify(nm))
+    }
+
+    if (d.action === 'insert') {
+      // Shops hide the price on "call us" items; the scrape brings those in at
+      // 0, and a live product priced $0.00 is worse than no product. Import it
+      // hidden so it lands in the admin to be priced — and the same for one
+      // no shop and no rule could file. Only ever decided here, on INSERT: a
+      // re-import never flips the visibility you chose.
+      const isPriced = W.price > 0
+      const isFiled = categoryNames.length > 0
+      if (!isPriced) summary.unpriced++
+      if (!isFiled) {
+        summary.unfiled++
+        H.get(W.host).unfiled++
+        if (summary.review.unfiled.length < 500) summary.review.unfiled.push({ name: W.name, url: W.url })
+      }
+      let id = d.id
+      if (!dryRun) {
+        const brandId = await upsertBrand(brand)
+        const categoryId = await upsertCategoryPath(categoryNames)
+        const slug = await uniqueSlug(W.name)
+        const { rows } = await query(
+          `INSERT INTO products (name, slug, tagline, description, specs, price, category_id, brand_id, source_url, is_new, visible, source_sku, source_keys)
+           VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,true,$10,$11,$12::text[]) RETURNING id`,
+          [W.name, slug, W.tagline, W.description, JSON.stringify(W.specs), W.price, categoryId, brandId, W.url, isPriced && isFiled, W.sku, keys],
+        )
+        id = rows[0].id
+        realId.set(d.id, id)
+        await addImages(id, imagesBy(W, d.offers), W.name)
+      }
+      if (!isPriced || !isFiled) indexPut(index, { id: d.id, visible: false })
+      inserted.push(index.rows.get(d.id))
       continue
     }
-    const title = name || 'Untitled product'
 
-    // brand (upsert by slug)
-    let brandId = null
-    const bname = decodeEntities(p.brand || '').trim()
-    if (bname) {
-      const bslug = slugify(bname)
-      if (bslug) {
-        const { rows } = await query(
-          `INSERT INTO brands (name, slug) VALUES ($1,$2)
-           ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
-          [bname, bslug],
-        )
-        brandId = rows[0].id
-        brandSlugs.add(bslug)
-      }
-    }
+    if (dryRun) continue
 
-    // Category hierarchy: prefer the breadcrumb path (parent → leaf), fall back
-    // to the flat JSON-LD category. Build each level (2 max), link child→parent,
-    // and assign the product to the LEAF (most specific) category.
-    let categoryId = null
-    const rawPath =
-      Array.isArray(p.category_path) && p.category_path.length
-        ? p.category_path
-        : Array.isArray(p.categories) && p.categories.length
-          ? [cleanCategoryName(p.categories[0])]
-          : []
-    // Clean, drop blanks, de-dupe by slug (avoids a self-parent), cap at 2 levels.
-    const pathNames = []
-    const seenSlugs = new Set()
-    for (const nm of rawPath) {
-      const clean = cleanCategoryName(nm)
-      const s = slugify(clean)
-      if (clean && s && !seenSlugs.has(s)) {
-        seenSlugs.add(s)
-        pathNames.push(clean)
-      }
-      if (pathNames.length >= 2) break
-    }
-    let parentId = null
-    for (const nm of pathNames) {
-      const cslug = slugify(nm)
-      const { rows } = await query(
-        `INSERT INTO categories (name, slug, parent_id) VALUES ($1,$2,$3)
-         ON CONFLICT (slug) DO UPDATE SET
-            name = categories.name,
-            parent_id = COALESCE(categories.parent_id, EXCLUDED.parent_id)
-         RETURNING id`,
-        [nm, cslug, parentId],
-      )
-      const id = rows[0].id
-      catSlugs.add(cslug)
-      parentId = id
-      categoryId = id // leaf so far
-    }
-
-    const description = decodeEntities(p.description || '').trim()
-    const tagline = taglineFromDescription(description)
-    // Spec rows arrive as [[label, value], ...]; keep only clean 2-string pairs.
-    const specs = Array.isArray(p.specs)
-      ? p.specs
-          .filter((r) => Array.isArray(r) && r.length >= 2)
-          .map((r) => [decodeEntities(String(r[0])).trim(), decodeEntities(String(r[1])).trim()])
-          .filter((r) => r[0] && r[1])
-      : []
-    const sourceUrl = normalizeUrl(p.url || '')
-    const allImages = Array.isArray(p.images) ? p.images.filter(Boolean) : []
-    const images = allImages.filter((u) => !isPlaceholderImage(u))
-    placeholders += allImages.length - images.length
-
-    // Find an existing product by where it was scraped from (idempotent re-runs).
-    // Match the normalized URL, but also the raw form so rows saved before this
-    // normalization still update instead of duplicating.
-    let existing = null
-    if (sourceUrl) {
-      const { rows } = await query(
-        `SELECT id FROM products WHERE source_url = $1 OR source_url = $2 LIMIT 1`,
-        [sourceUrl, p.url || ''],
-      )
-      existing = rows[0]
-    }
-
-    // Fall back to the shop's SKU. A shop that deletes and re-creates a product
-    // gives it a new url, and the match above then reads it as something brand
-    // new: the old row stays live and the catalog carries the same product
-    // twice. That is not hypothetical — a pacmax.me rebuild did it 30 times.
-    //
-    // Scoped to the same host, so a hand-made product (source_url '') and
-    // another shop's import can never be claimed by this. Ambiguity is treated
-    // as no match: if two rows carry the SKU, guessing between them would
-    // silently overwrite the wrong product, and inserting is the recoverable
-    // mistake of the two.
-    const sourceSku = decodeEntities(String(p?.sku ?? '')).trim()
-    if (!existing && sourceSku && sourceUrl) {
-      const host = hostOf(sourceUrl)
-      if (host) {
-        const hostRe = `^https?://(www\\.)?${host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([/?#]|$)`
-        const { rows } = await query(
-          `SELECT id FROM products WHERE source_sku = $1 AND source_url ~* $2 LIMIT 2`,
-          [sourceSku, hostRe],
-        )
-        if (rows.length === 1) existing = rows[0]
-      }
-    }
-
-    let productId
-    if (existing) {
-      // source_sku only ever fills in, never blanks: a shop that stops printing
-      // a SKU must not cost us the key that survives its next re-slug.
-      await query(
+    if (d.action === 'update') {
+      const brandId = await upsertBrand(W.brand)
+      const categoryId = await upsertCategoryPath(W.categoryNames)
+      // source_sku only ever fills in, never blanks: a shop that stops
+      // printing a SKU must not cost us the key that survives its next re-slug.
+      const { rowCount } = await query(
         `UPDATE products SET name=$2, tagline=$3, description=$4, specs=$5::jsonb, price=$6,
            category_id=COALESCE($7, category_id), brand_id=COALESCE($8, brand_id), source_url=$9,
-           source_sku=COALESCE(NULLIF($10, ''), source_sku)
+           source_sku=COALESCE(NULLIF($10, ''), source_sku), ${setKeys('$11')}
          WHERE id=$1`,
-        [existing.id, title, tagline, description, JSON.stringify(specs), price, categoryId, brandId, sourceUrl, sourceSku],
+        [d.id, W.name, W.tagline, W.description, JSON.stringify(W.specs), W.price, categoryId, brandId, W.url, W.sku, keys],
       )
-      productId = existing.id
-      updated++
-    } else {
-      const slug = await uniqueSlug(title)
-      // Shops hide the price on "call us" items; the scrape brings those in at 0,
-      // and a live product priced $0.00 is worse than no product. Import it
-      // hidden so it lands in the admin to be priced. Only ever decided here, on
-      // INSERT — a re-import never flips the visibility you chose.
-      const priced = price > 0
-      if (!priced) unpriced++
-      const { rows } = await query(
-        `INSERT INTO products (name, slug, tagline, description, specs, price, category_id, brand_id, source_url, is_new, visible, source_sku)
-         VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,true,$10,$11) RETURNING id`,
-        [title, slug, tagline, description, JSON.stringify(specs), price, categoryId, brandId, sourceUrl, priced, sourceSku],
-      )
-      productId = rows[0].id
-      created++
+      if (rowCount) await addImages(d.id, W.images, W.name)
+      continue
     }
 
-    // images (cap to keep galleries sane) — download each onto our own /uploads
-    // so we never hotlink the source shop. Falls back to the remote url if a
-    // download fails so a product still shows a photo. Non-destructive
-    // (ON CONFLICT DO NOTHING) so admin-added images survive a re-scrape.
-    let sort = 0
-    for (const remote of images.slice(0, 8)) {
-      const url = (await localizeImage(remote)) || remote
-      await query(
-        `INSERT INTO product_images (product_id, url, alt, sort)
-         VALUES ($1,$2,$3,$4) ON CONFLICT (product_id, url) DO NOTHING`,
-        [productId, url, title, sort++],
-      )
+    // takeover / adopt: the cheapest shop's listing now sets the product. It
+    // keeps its category, brand and photos when it has them — it is already
+    // filed, and a second shop's gallery bolted on reads as two products.
+    const adopt = d.action === 'adopt'
+    const categoryId = await upsertCategoryPath(categoryNames)
+    const brandId = await upsertBrand(brand)
+    const { rowCount } = await query(
+      `UPDATE products SET name=$2, tagline=$3, description=$4, specs=$5::jsonb, price=$6,
+         source_url=$7, source_sku=$8, ${setKeys('$9')},
+         category_id=COALESCE(category_id, $10), brand_id=COALESCE(brand_id, $11)
+         ${adopt ? ', visible = true, delisted_at = NULL' : ''}
+       WHERE id=$1`,
+      [d.id, W.name, W.tagline, W.description, JSON.stringify(W.specs), W.price, W.url, W.sku, keys, categoryId, brandId],
+    )
+    const { rows: pics } = await query(`SELECT 1 FROM product_images WHERE product_id = $1 LIMIT 1`, [d.id])
+    if (rowCount && !pics[0]) await addImages(d.id, imagesBy(W, d.offers), W.name)
+  }
+
+  // ---- 4. delisting, per shop, against who owns what now -----------------------
+  if (delist) {
+    const seen = new Map()
+    for (const L of all) {
+      if (!L.url || !L.host) continue
+      if (!seen.has(L.host)) seen.set(L.host, new Set())
+      seen.get(L.host).add(L.url)
+    }
+    for (const host of hostsInRun) {
+      const h = H.get(host)
+      if (noDelist.has(host)) {
+        h.delisted = { host, skipped: true }
+        continue
+      }
+      const plan = delistPlan(index, host, seen.get(host) || new Set(), delistFloor)
+      let hidden = plan.hide.length
+      let restored = plan.restore.length
+      if (!plan.aborted) {
+        const ids = (rows) => rows.map((x) => realId.get(x.id) ?? x.id).filter((x) => Number.isInteger(x))
+        if (!dryRun && plan.hide.length) {
+          const { rowCount } = await query(
+            `UPDATE products SET visible = false, delisted_at = now()
+              WHERE id = ANY($1::int[]) AND visible = true AND delisted_at IS NULL`,
+            [ids(plan.hide)],
+          )
+          hidden = rowCount
+        }
+        if (!dryRun && plan.restore.length) {
+          const { rowCount } = await query(
+            `UPDATE products SET visible = true, delisted_at = NULL WHERE id = ANY($1::int[])`,
+            [ids(plan.restore)],
+          )
+          restored = rowCount
+        }
+        const now = new Date()
+        for (const x of plan.hide) indexPut(index, { id: x.id, visible: false, delistedAt: now })
+        for (const x of plan.restore) indexPut(index, { id: x.id, visible: true, delistedAt: null })
+      }
+      h.delisted = {
+        host,
+        checked: plan.checked,
+        covered: plan.covered,
+        ratio: plan.ratio,
+        missing: plan.missing.length,
+        hidden: plan.aborted ? 0 : hidden,
+        restored: plan.aborted ? 0 : restored,
+        hiddenNames: plan.aborted ? [] : plan.hide.map((x) => x.name),
+        aborted: plan.aborted,
+      }
+    }
+    const done = summary.hosts.map((x) => x.delisted).filter((d) => d && !d.skipped)
+    const sum = (k) => done.reduce((t, d) => t + (d[k] || 0), 0)
+    const skippedHosts = summary.hosts.filter((x) => x.delisted?.skipped).map((x) => x.host)
+    summary.delisted = {
+      hosts: done.map((d) => d.host),
+      checked: sum('checked'),
+      hidden: sum('hidden'),
+      restored: sum('restored'),
+      missing: sum('missing'),
+      skippedHosts,
+      aborted:
+        done.filter((d) => d.aborted).map((d) => d.aborted).join('; ') ||
+        (!done.length && !skippedHosts.length ? 'the scrape produced no usable product urls' : undefined),
     }
   }
 
-  // After the upserts, never before: a product is only "missing" once
-  // everything the file does contain has been written.
-  const delisted = delist ? await applyDelist(products, { floor: delistFloor }) : null
-
-  return {
-    products: Array.isArray(products) ? products.length : 0,
-    created,
-    updated,
-    skipped,
-    placeholders,
-    unpriced,
-    brands: brandSlugs.size,
-    categories: catSlugs.size,
-    delisted,
-  }
+  summary.brands = brandSlugs.size
+  summary.categories = catSlugs.size
+  summary.categorySlugs = [...catSlugs]
+  // What no identifier proves but a person should look at: new products that
+  // read like one another shop already supplies.
+  summary.review.possible = possibleDuplicates(inserted, [...index.rows.values()]).map((d) => ({
+    score: Math.round(d.score * 100) / 100,
+    listing: { id: realId.get(d.listing.id) ?? d.listing.id, name: d.listing.name, host: d.listing.host },
+    product: { id: realId.get(d.product.id) ?? d.product.id, name: d.product.name, host: d.product.host || 'made by hand' },
+  }))
+  return summary
 }
 
 function jobView(j) {
@@ -661,6 +832,18 @@ scraperRouter.post('/api/scrape', (req, res) => {
         `Done. ${s.created} new, ${s.updated} updated, ${s.skipped} skipped · ` +
           `${s.brands} brand(s), ${s.categories} categor(ies).\n`,
       )
+      const x = s.cross
+      if (x.duplicates || x.outbid || x.ambiguous || x.adopted || x.takenOver) {
+        append(
+          `Across shops (cheapest price wins): ${x.duplicates} not used, another shop is cheaper or the same` +
+            (x.takenOver ? `, ${x.takenOver} now priced from this shop` : '') +
+            (x.outbid ? `, ${x.outbid} moved to a cheaper shop` : '') +
+            (x.adopted ? `, ${x.adopted} revived from a delisted product` : '') +
+            (x.ambiguous ? `, ${x.ambiguous} matching several products (left alone)` : '') +
+            '.\n',
+        )
+      }
+      if (s.unfiled) append(`${s.unfiled} new product(s) could not be filed into a category — imported hidden.\n`)
       if (s.delisted) {
         append(
           s.delisted.aborted

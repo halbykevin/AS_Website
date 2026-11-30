@@ -311,6 +311,18 @@ CREATE INDEX IF NOT EXISTS idx_products_delisted ON products(delisted_at) WHERE 
 ALTER TABLE products ADD COLUMN IF NOT EXISTS source_sku TEXT NOT NULL DEFAULT '';
 CREATE INDEX IF NOT EXISTS idx_products_source_sku ON products(source_sku) WHERE source_sku <> '';
 
+-- Every identity code the shop(s) sold this product under, normalised:
+-- 'P:<part number>', 'G:<GTIN-14>', 'N:<long all-digit code>' (see
+-- server/src/catalogMatch.js -> identityKeys). This is what lets the catalog
+-- sync pull from several shops without listing one product twice: a second
+-- shop's listing that shares a code with a product here *is* that product.
+-- Keys only accumulate, so a shop changing its SKU format can't split a product
+-- another shop is already matched to.
+--
+-- Identity, like source_sku: never shown, never fed to Google. The staff-owned
+-- `mpn`/`gtin` are read alongside it at import but never written by it.
+ALTER TABLE products ADD COLUMN IF NOT EXISTS source_keys TEXT[] NOT NULL DEFAULT '{}';
+
 CREATE INDEX IF NOT EXISTS idx_products_brand  ON products(brand_id);
 CREATE INDEX IF NOT EXISTS idx_products_source ON products(source_url);
 

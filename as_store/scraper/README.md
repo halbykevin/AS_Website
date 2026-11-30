@@ -57,6 +57,19 @@ python scrape.py --url <URL> --config config.yaml --render
 | `--limit` | cap number of products |
 | `--out` / `--name` | output folder / base filename |
 | `--no-robots` | skip robots.txt checks (use responsibly) |
+| `--probe <url>` | only check the site answers *this scraper* with a page; exit 0 ok, 4 bot challenge, 1 unreachable |
+
+**Bot challenges.** A site answering with a bot challenge (Cloudflare's
+`cf-mitigated: challenge`, a "Just a moment…" page) stops the run with exit code 4
+and nothing exported — a challenge on `robots.txt` included, which is not read as
+"no robots.txt, so allow". The scraper never tries to get past one. Check a site
+with `--probe`, not curl: bot walls sort clients by fingerprint, and a site can
+challenge curl while serving this scraper normally (961souq.com does).
+
+**Politeness.** A `Crawl-delay` that robots.txt sets for this scraper's user agent
+is honoured across all workers.
+
+**Tests:** `python -m unittest discover tests`.
 
 **Whole catalog, fast.** When crawling a category, the scraper automatically
 follows the "Next" link through **every page** and fetches products in parallel.

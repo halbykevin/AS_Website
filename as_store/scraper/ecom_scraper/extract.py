@@ -114,8 +114,12 @@ def _trim_trail(names: list[str], product_name: str | None, url: str) -> list[st
             continue
         if label and low == label:
             continue
-        if pname and low == pname:
-            continue  # the trailing crumb is usually the product itself
+        # The trailing crumb is usually the product itself — sometimes under a
+        # longer SEO title than its name (961souq: "Home > HP USB-C to Multi-Port
+        # Hub - Compact Connectivity Solution…" for "HP USB-C to Multi-Port Hub"),
+        # which must not become a category named after one product.
+        if pname and (low == pname or (len(pname) >= 8 and low.startswith(pname))):
+            continue
         out.append(n)
     # De-dupe adjacent repeats, then keep the top two levels.
     deduped: list[str] = []
@@ -137,12 +141,20 @@ def _category_path(soup: BeautifulSoup, url: str, product_name: str | None) -> l
             if not any(str(x).lower() == "breadcrumblist" for x in types):
                 continue
             names = []
+            page_path = urlparse(url).path.rstrip("/")
             for it in node.get("itemListElement") or []:
                 if not isinstance(it, dict):
                     continue
                 name = it.get("name")
                 if not name and isinstance(it.get("item"), dict):
                     name = it["item"].get("name")
+                # A crumb that links to this very page is the product, not a
+                # category it sits in.
+                link = it.get("item")
+                if isinstance(link, dict):
+                    link = link.get("@id") or link.get("url")
+                if isinstance(link, str) and page_path and urlparse(urljoin(url, link)).path.rstrip("/") == page_path:
+                    continue
                 if name:
                     names.append(_clean(str(name)))
             trail = _trim_trail(names, product_name, url)
@@ -228,6 +240,11 @@ def _product_from_jsonld(node: dict) -> Product:
     p.name = _clean(node.get("name"))
     p.description = _clean(node.get("description"))
     p.sku = _clean(node.get("sku") or node.get("mpn") or node.get("gtin13"))
+    p.mpn = _clean(node.get("mpn"))
+    p.gtin = _clean(
+        node.get("gtin13") or node.get("gtin12") or node.get("gtin14")
+        or node.get("gtin8") or node.get("gtin")
+    )
     p.brand = _brand(node.get("brand"))
     p.images = _as_list(node.get("image"))
     p.categories = _as_list(node.get("category"))

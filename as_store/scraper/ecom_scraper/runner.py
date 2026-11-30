@@ -3,6 +3,7 @@ pagination) and scrape them (optionally in parallel)."""
 
 from __future__ import annotations
 
+import html
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -10,7 +11,7 @@ from typing import Callable
 from urllib.parse import urljoin, urlparse
 
 from . import extract
-from .fetch import Fetcher
+from .fetch import Blocked, Fetcher
 from .images import download_images
 from .models import Product
 
@@ -50,21 +51,33 @@ def _category_urls(html: str, base_url: str) -> list[str]:
     return list(dict.fromkeys(cats))
 
 
+def _locs(xml: str) -> list[str]:
+    # <loc> text is XML-escaped: "&amp;" and "&#38;" are both "&". Left as-is,
+    # Shopify's "sitemap.xml?section=products&#38;page=2" turns "#38;page=2"
+    # into a URL fragment and every page of the index fetches page 1.
+    return [html.unescape(u) for u in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml, re.I)]
+
+
+def _is_sitemap(url: str) -> bool:
+    # By the path, not the whole string: Shopify's child sitemaps are
+    # "sitemap.xml?section=products&page=N", which do not *end* in ".xml".
+    return urlparse(url).path.lower().endswith(".xml")
+
+
 def _sitemap_product_urls(fetcher: Fetcher, origin: str, log: Log) -> list[str]:
     """Pull product URLs from a sitemap (recursing a sitemap index if needed)."""
     for path in _SITEMAP_CANDIDATES:
         xml = fetcher.get(origin + path)
         if not xml or "<loc" not in xml.lower():
             continue
-        locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml, re.I)
-        product_maps = [l for l in locs if "product" in l.lower() and l.lower().endswith(".xml")]
+        locs = _locs(xml)
+        product_maps = [l for l in locs if "product" in l.lower() and _is_sitemap(l)]
         urls: list[str] = []
         if product_maps:
             for pm in product_maps:
                 xml2 = fetcher.get(pm)
                 if xml2:
-                    urls += [u for u in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml2, re.I)
-                             if _PRODUCT_HINT.search(u)]
+                    urls += [u for u in _locs(xml2) if _PRODUCT_HINT.search(u)]
         else:
             urls = [u for u in locs if _PRODUCT_HINT.search(u)]
         urls = list(dict.fromkeys(urls))
@@ -260,6 +273,10 @@ def scrape_products(
             url = futures[fut]
             try:
                 p = fut.result()
+            except Blocked:
+                # The site started challenging us: stop asking, all workers.
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
             except Exception as exc:
                 if progress:
                     progress(idx, total)

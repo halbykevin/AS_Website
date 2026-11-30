@@ -33,7 +33,11 @@ for _stream in (sys.stdout, sys.stderr):
 
 from ecom_scraper import extract, runner
 from ecom_scraper.export import export
-from ecom_scraper.fetch import Fetcher
+from ecom_scraper.fetch import Blocked, Fetcher
+
+# Exit code for a site that answers with a bot challenge: the site refusing
+# automated access, as opposed to an error worth retrying.
+EXIT_BLOCKED = 4
 
 
 def parse_args(argv=None):
@@ -46,6 +50,9 @@ def parse_args(argv=None):
                      "page, or crawl it as a category page.")
     src.add_argument("--site", help="A site domain/homepage; discover and scrape the ENTIRE "
                      "catalog (all categories) via sitemap or product archive.")
+    src.add_argument("--probe", help="Only check that this URL answers this scraper with a "
+                     "page (not a bot challenge or an error), then exit. Exit 0 = ok, "
+                     "4 = blocked, 1 = unreachable.")
 
     ap.add_argument("--config", help="YAML config with custom CSS selectors / settings.")
     ap.add_argument("--out", default="output", help="Output directory (default: output).")
@@ -132,6 +139,23 @@ def main(argv=None) -> int:
         headers=config.get("headers"),
     )
 
+    # The preflight the catalog sync runs before a long scrape: the same
+    # Fetcher, headers and robots check the scrape itself will use, so its
+    # answer is the scrape's answer.
+    if args.probe:
+        try:
+            html = fetcher.get(args.probe)
+        except Blocked as exc:
+            print(f"BLOCKED {exc}")
+            return EXIT_BLOCKED
+        finally:
+            fetcher.close()
+        if not html:
+            print("UNREACHABLE no page came back (see the error above)")
+            return 1
+        print(f"OK {len(html)} bytes")
+        return 0
+
     products = []
     try:
         urls = collect_urls(args, fetcher, link_pattern, selectors)
@@ -146,6 +170,11 @@ def main(argv=None) -> int:
             fetcher, urls, args.images, args.out,
             workers=args.workers, selectors=selectors,
         )
+    except Blocked as exc:
+        # Nothing is exported: a partial file from a site that started refusing
+        # us would read, downstream, like a shop that emptied its catalog.
+        print(f"\n[blocked] {exc}. Stopped — nothing was exported.")
+        return EXIT_BLOCKED
     finally:
         fetcher.close()
 
