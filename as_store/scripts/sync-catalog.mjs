@@ -864,14 +864,21 @@ info(`${staged.length} photo(s) here, ${staged.length - missing.length} already 
 if (missing.length) {
   const listFile = path.join(runDir, 'to-upload.txt')
   fs.writeFileSync(listFile, missing.join('\n') + '\n')
-  await run('tar', ['-czf', tarball, '-C', stageDir, '-T', listFile])
+  // Relative paths from inside the run folder, for tar and scp alike: in Git
+  // Bash they are the MSYS builds, which read "C:\…" as a remote host "C" —
+  // only the Windows builds PowerShell finds understand a drive letter.
+  await run('tar', ['-czf', path.basename(tarball), '-C', path.basename(stageDir), '-T', path.basename(listFile)], { cwd: runDir })
   info(`${(fs.statSync(tarball).size / 1024 / 1024).toFixed(1)} MB`)
 }
 
 // --- 5. upload + unpack the photos ----------------------------------------
 step('Uploading')
 await remote(`mkdir -p '${remoteDir}'`, { quiet: true })
-await run('scp', [...SCP_ARGS, ...(missing.length ? [tarball] : []), productsFile, `${TARGET}:${remoteDir}/`])
+await run(
+  'scp',
+  [...SCP_ARGS, ...(missing.length ? [path.basename(tarball)] : []), path.basename(productsFile), `${TARGET}:${remoteDir}/`],
+  { cwd: runDir },
+)
 
 if (missing.length) {
   step('Putting the photos in place')
@@ -927,7 +934,7 @@ const code = await remote(
   { okCodes: [0, 3] },
 )
 // The full report (every possible duplicate, every code collision) for review.
-await run('scp', [...SCP_ARGS, `${TARGET}:${remoteDir}/import-report.json`, reportFile], { quiet: true }).catch(() =>
+await run('scp', [...SCP_ARGS, `${TARGET}:${remoteDir}/import-report.json`, path.basename(reportFile)], { quiet: true, cwd: runDir }).catch(() =>
   warn('could not fetch the import report — it is on the VPS'),
 )
 
