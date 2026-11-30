@@ -202,7 +202,8 @@ See [mobile/scripts/apk.mjs](mobile/scripts/apk.mjs).
 
 `npm run reel30` (repo root) builds the mobile app's 30-second reel to
 `marketing/out/as-app-reel-30s.mp4`; `npm run reel` renders the earlier 26-second cut, and
-`npm run reel:studio` opens the Remotion editor to tune either.
+`npm run reel:studio` opens the Remotion editor to tune either. `npm run reel:host` builds the
+event-hosting reel to `marketing/out/as-host-reel.mp4`.
 See [marketing/README.md](marketing/README.md).
 
 `npm run kill` (repo root) stops every dev server across all the sub-projects at once —
@@ -283,9 +284,13 @@ Store-publishing requirements that are easy to break and hard to notice:
 ## Marketing video (`marketing/`)
 
 A **Remotion** studio (its own npm package, JSX like the rest of the repo) that renders AS's
-social video. It holds two **1080x1920** reels for the mobile app: `AppReel30` (30s, voice-over and
-original music, built 2026-11-06, `npm run reel30`) and the earlier silent `AppReel` (~26s,
-`npm run reel`). It is a studio, not a one-off: another reel is a scene folder and a
+social video. It holds four **1080x1920** reels: `HostReel` (30s, AS now hosts events and builds
+their stage plan, tickets and door, built 2026-11-26, `npm run reel:host`), `ChristmasReel` (24s,
+December 2026: an item a day on Instagram + the Daily Spin for a free event ticket or a discount,
+built 2026-11-26, `npm run reel:xmas`), and two for the mobile app: `AppReel30` (30s, voice-over and original music,
+built 2026-11-06, `npm run reel30`) and the earlier silent `AppReel` (~26s, `npm run reel`). The
+voiced reels share one kit ([src/lib/reelKit.jsx](marketing/src/lib/reelKit.jsx)) and one voice
+script (`voice.py --reel <folder>`). It is a studio, not a one-off: another reel is a scene folder and a
 `<Composition>`, not another project. `npm run reel:studio` opens the editor; `npm run content`
 inside it refreshes the data. Full detail in [marketing/README.md](marketing/README.md).
 
@@ -296,6 +301,21 @@ inside it refreshes the data. Full detail in [marketing/README.md](marketing/REA
   delivery map is rendered by **HyperFrames** and played back as video. The music is synthesized
   from code, so there is nothing to license and nothing for Content ID to claim. Tools are local to
   `marketing/` (`.venv`, `.tools`, git-ignored).
+- **`ChristmasReel`'s wheel is a draft until replaced.** `src/data/xmas-wheel.json` is a proposed
+  December wheel; once those slices are set in `/admin/spin`, `npm run xmas:wheel` swaps in the live
+  wheel (it refuses one with no ticket slice or one naming a partner) and the reel is rebuilt. The
+  31 items are never shown, only announced on Instagram, so the reel holds only while one is posted
+  every day. Its music is an original arrangement of Jingle Bells (public domain), played by code.
+- **`HostReel` is the one reel with live footage, and its licence is checked, not remembered.**
+  [footage.json](marketing/src/reels/host/footage.json) lists each clip with its source and licence;
+  `scripts/host/footage.mjs` re-reads the clip's Mixkit page on every run and refuses anything not
+  marked `videoFree` (Mixkit's *Restricted* licence forbids ads and company social media, and most of
+  its crowd footage is Restricted), then yt-dlp fetches the 4K source and ffmpeg cuts 9:16. Brands
+  inside a clip aren't covered by any licence, so each clip was also cleared by eye. The footage is
+  stock illustrating *kinds* of event, never presented as AS's; replace it with `"licence": "own"`
+  footage once AS has filmed one of its own. The hall is a real AS-built seat map snapshotted by
+  `scripts/host/snapshot.mjs` (geometry only, never the organiser's name, prices or sales), the
+  ticket is `ticketPdf.js` redrawn, and the closing number is Site Settings' reservations WhatsApp.
 - **It advertises what has to stay true.** AS Wallet must be switched on in `/admin/wallet` before
   it is posted (the app hides the wallet while it is off). Apple never appears with a price, because
   that is the line AS may not advertise prices on. "Dealer price" is the owner's claim: the catalogue
@@ -379,6 +399,36 @@ needs nothing the web has.
 - The website hides the bubble when no key is configured (`aiConfigured()`, checked
   server-side); the app can't know before asking, so it shows the route's own 503
   wording instead.
+- **The rules are in [src/lib/assistantRules.js](as_store/src/lib/assistantRules.js)**
+  (pure, tested): the prompt, and what of a product leaves the route (`sourceUrl`,
+  the supplier's page, never does). The assistant is told to stay on AS Store and
+  decline anything else, never state stock, never price a `callForPrice` product,
+  and write "+ VAT" after a price — that last line only while
+  `settings.vat.percent` is above 0 (2026-11-27).
+- **Gemini sometimes hangs for 20–60 s** (seen 2026-11-27); `lib/ai.js` gives up at
+  30 s with no retry.
+
+## The add-to-bag link (`/cart/add`)
+
+`/cart/add?items=<id>:<qty>,…` ([page](as_store/src/app/(store)/cart/add/CartAdd.jsx),
+rules in [src/lib/cartLink.js](as_store/src/lib/cartLink.js)) — a link staff can send
+in a chat — fills the bag and goes to
+`/checkout`, carrying only `utm_*` along. Ids and quantities only — prices, names and
+bounds come from `/api/products/id/:id`. Hidden, missing and call-for-price products
+are skipped, quantities snap to the product's bounds, an exclusive item replaces the
+bag, and an item already in the bag is set to the link's quantity (opening a link
+twice must not double it). When something was skipped it says so instead of
+redirecting. `noindex, nofollow`.
+
+## Admin tokens carry `kind: 'admin'`
+
+`JWT_SECRET` also signs customer sessions, guest order-tracking links and the
+Google/Apple sign-in state, so a valid signature proves nothing.
+[auth.js](as_store/server/src/auth.js) admits only `kind === 'admin'` for the
+`ADMIN_EMAIL` (fixed 2026-11-27 — before it, `requireAuth` refused only
+`kind: 'customer'`, and an order or sign-in token passed as admin). A new token kind
+needs nothing here; a new admin path must keep using `requireAuth`/`optionalAuth`.
+Tested in `server/test/admin-auth.test.js`.
 
 ## The Shop tab is the catalog (mobile app)
 
@@ -621,9 +671,10 @@ choreography that used to fill it are gone
 
 ## Catalog sync (store)
 
-`cd as_store && npm run sync-catalog` scrapes the source shop **from your machine**
+`cd as_store && npm run sync-catalog` scrapes the source shops **from your machine**
 (the VPS's IP is blocked, which is the whole reason the script exists), ships the photos
-and `products.json` up, and imports them —
+and `products.json` up, and imports them (`--local` imports into a local database
+instead and never touches the VPS — test there first) —
 [scripts/sync-catalog.mjs](as_store/scripts/sync-catalog.mjs) →
 [server/src/import-scrape.js](as_store/server/src/import-scrape.js) →
 `ingestProducts` in [server/src/scraper.js](as_store/server/src/scraper.js). Full detail in
@@ -656,6 +707,42 @@ and `products.json` up, and imports them —
   stays live and the catalog carries both (one pacmax rebuild did this 30 times). The SKU
   survives a re-slug. It is scoped to the same host and treats two matches as no match; it is
   never shown to a customer and is not `mpn` (that one is staff-owned and goes to Google).
+- **Several shops, one catalog** (since 2026-11-30): pacmax.me and 961souq.com, listed in
+  [as_store/scripts/catalog-sources.json](as_store/scripts/catalog-sources.json). A product
+  two shops sell is **one product at the cheapest price**, listed from that shop (owner's
+  call). [catalogMatch.js](as_store/server/src/catalogMatch.js) — pure, tested — recognises
+  it across shops by **part number or barcode**, or an identical title from the same brand
+  with a number in it; never by a looser title (two laptop configs differ by one word).
+  Brands must agree and a weak code needs the same brand named both sides. Every code a
+  product was sold under accumulates in `products.source_keys` (identity only, like
+  `source_sku`); staff `mpn`/`gtin` and a product's own title are read too, so a hand-made
+  product is never imported again.
+  - **Plan, then write** (`planListings`): every listing of every shop is resolved first,
+    then per product the cheapest priced offer wins — so import order can't change the
+    answer. Equal prices keep the shop already listing it (no churn), then the config
+    order. A shop not scraped this run (or scraped partially) keeps its **last-known price**
+    in the contest, or running one shop alone would replace a cheaper price nobody
+    re-checked; only an enabled shop's price stands this way. An unpriced offer never wins.
+    Delisting runs per shop afterwards, so a product one shop drops but another still sells
+    has already moved and is never hidden.
+  - **Categories by title** ([catalogCategories.js](as_store/server/src/catalogCategories.js),
+    tested): for shops whose pages carry no category (`"categories": "classify"`), and as the
+    fallback for any listing without one. Targets are the store's existing categories by
+    exact name, following pacmax's conventions; the rule ORDER is the design (accessory
+    before the device it names, "with …"/"for …" read as contents/compatibility, a phone
+    before its "12GB RAM").
+  - **961souq is kept to what AS sells** (owner's call): `"exclude": ["Home & Lifestyle"]`
+    drops everything the classifier files there — cosmetics, appliances, LEGO/toys, smart
+    home, scooters; lifestyle-only brands (Beper, Remington, Sephora, Porodo *Lifestyle*…)
+    always land there whatever their words — and anything it can't identify. On a sample,
+    ~78% of 961souq is kept. Never create Home & Lifestyle categories in the store from it.
+  - Its SKUs are the maker's part number plus its own codes; `skuSuffix` strips them. It
+    challenges **curl** but serves the scraper's client normally — check a site with
+    `scrape.py --probe`, never curl. The scraper stops on a bot challenge (exit 4) and never
+    tries to get past one; that needs a feed or an allowlist from the business.
+  - `--dry-run` is the real ingest with writes off, so its numbers are exact; `--local`
+    runs the whole sync against a local database. Title lookalikes and refused code
+    collisions are only *listed* for review.
 - Everything else stays additive on purpose: category images are snapshotted and restored,
   admin-added product images survive, and `--dry-run` names every product it would hide.
 
