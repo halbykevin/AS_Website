@@ -1,0 +1,193 @@
+<!doctype html>
+<!--
+  The advent-calendar beat of the Christmas reel, rendered with HyperFrames and
+  played back inside Remotion as public/xmas/calendar.mp4.
+
+  December 2026 as it falls (it starts on a Tuesday), one door a day. Door 1
+  opens as "first" is spoken and door 31 as "thirty-first" is, and on "every day"
+  the whole month answers. Behind each door is a question mark, not a product:
+  the items are announced day by day on Instagram, so the advert doesn't show
+  (or promise) which ones they are.
+
+  timing.js is written by scripts/xmas/build.mjs from timeline.json and Whisper's
+  words.json, so the doors and headline stay on the voice.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800;900&display=block" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #163A2C; }
+      #root {
+        position: relative; width: 1080px; height: 1920px; overflow: hidden;
+        font-family: 'Inter', sans-serif; font-variant-numeric: tabular-nums;
+        background: radial-gradient(95% 55% at 50% 52%, #22543F, rgba(22,58,44,0) 75%), #163A2C;
+      }
+      .flake { position: absolute; border-radius: 50%; background: radial-gradient(#FBF7F0 0%, rgba(251,247,240,0.85) 55%, rgba(251,247,240,0) 100%); }
+      .headline { position: absolute; left: 76px; top: 184px; color: #FBF7F0; font-weight: 900; }
+      .headline .row { white-space: nowrap; }
+      .big { font-size: 100px; line-height: 1.02; letter-spacing: -3.8px; }
+      .gold { font-size: 82px; line-height: 1.05; letter-spacing: -3px; color: #E1BE6A; margin-top: 8px; }
+      .word { display: inline-block; margin-right: 0.22em; opacity: 0; transform-origin: left bottom; }
+      .word:last-child { margin-right: 0; }
+      #grid { position: absolute; left: 63px; top: 560px; width: 954px; height: 740px; }
+      .wd {
+        position: absolute; top: 0; width: 126px; text-align: center;
+        font-size: 30px; font-weight: 800; letter-spacing: 1px; color: rgba(225,190,106,0.85);
+      }
+      .cell { position: absolute; width: 126px; height: 126px; perspective: 700px; }
+      .blank { border-radius: 18px; border: 3px dashed rgba(251,247,240,0.14); }
+      .slot {
+        position: absolute; inset: 0; border-radius: 18px; background: #0C2219;
+        box-shadow: inset 0 6px 16px rgba(0,0,0,0.55);
+        display: flex; align-items: center; justify-content: center;
+      }
+      .q { font-size: 74px; font-weight: 900; color: #E1BE6A; text-shadow: 0 0 22px rgba(225,190,106,0.55); }
+      .door {
+        position: absolute; inset: 0; border-radius: 18px; transform-origin: 0% 50%;
+        backface-visibility: hidden; box-shadow: 0 8px 18px rgba(0,0,0,0.35);
+      }
+      .door .num {
+        position: absolute; left: 10px; top: 10px; width: 50px; height: 50px; border-radius: 50%;
+        background: #FBF7F0; color: #15181A; font-size: 27px; font-weight: 900; letter-spacing: -1px;
+        display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+      }
+      .door .shade { position: absolute; inset: 0; border-radius: 18px; background: #000; opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="calendar" data-start="0" data-duration="3.7667" data-width="1080" data-height="1920">
+      <div id="snow"></div>
+      <div class="headline">
+        <div class="row big" id="rowA"></div>
+        <div class="row big" id="rowB"></div>
+        <div class="row gold" id="rowC"></div>
+      </div>
+      <div id="grid"></div>
+    </div>
+
+    <script src="timing.js"></script>
+    <script>
+      const T = window.TIMING;
+      const seconds = reelFrame => (reelFrame - T.start) / T.fps;
+      const tl = gsap.timeline({ paused: true });
+
+      // Seeded, so the snow is the same on every render.
+      let seed = 2026;
+      const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+      const snow = document.getElementById('snow');
+      const length = T.duration;
+      for (let i = 0; i < 60; i++) {
+        const depth = rand();
+        const size = 6 + depth * 18;
+        const flake = document.createElement('div');
+        flake.className = 'flake';
+        flake.style.width = `${size}px`;
+        flake.style.height = `${size}px`;
+        flake.style.opacity = (0.35 + depth * 0.6).toFixed(2);
+        const x = rand() * 1080;
+        // From above the frame too, so flakes keep entering as others fall out.
+        const y = rand() * 2500 - 560;
+        const fall = (1.1 + depth * 3.2) * T.fps * length;
+        flake.style.left = `${x}px`;
+        snow.appendChild(flake);
+        tl.fromTo(flake, { y }, { y: y + fall, x: (rand() - 0.5) * 60, duration: length, ease: 'none' }, 0);
+      }
+
+      // Words pop on the frame they are spoken, ahead by two frames as in Remotion.
+      const place = (rowId, list) => {
+        const row = document.getElementById(rowId);
+        list.forEach(word => {
+          const span = document.createElement('span');
+          span.className = 'word';
+          span.textContent = word.w;
+          row.appendChild(span);
+          tl.fromTo(
+            span,
+            { opacity: 0, y: 26, scale: 1.14 },
+            { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: 'back.out(2.2)' },
+            Math.max(0, seconds(word.f - 2))
+          );
+        });
+      };
+      place('rowA', T.words.slice(0, 3));
+      place('rowB', T.words.slice(3, 6));
+      place('rowC', T.words.slice(6));
+
+      const grid = document.getElementById('grid');
+      const CELL = 126;
+      const GAP = 12;
+      const HEAD = 56;
+      ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((d, i) => {
+        const label = document.createElement('div');
+        label.className = 'wd';
+        label.style.left = `${i * (CELL + GAP)}px`;
+        label.textContent = d;
+        grid.appendChild(label);
+      });
+
+      const WRAPS = [
+        { base: '#A41E22', ribbon: '#E1BE6A' },
+        { base: '#22543F', ribbon: '#E1BE6A' },
+        { base: '#FBF7F0', ribbon: '#A41E22' },
+        { base: '#E1BE6A', ribbon: '#A41E22' }
+      ];
+      const wrap = ({ base, ribbon }) =>
+        `linear-gradient(90deg, transparent 43%, ${ribbon} 43%, ${ribbon} 57%, transparent 57%),` +
+        `linear-gradient(0deg, transparent 43%, ${ribbon} 43%, ${ribbon} 57%, transparent 57%), ${base}`;
+
+      const cells = 35;
+      const questions = [];
+      for (let index = 0; index < cells; index++) {
+        const day = index - T.firstWeekday + 1;
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.style.left = `${(index % 7) * (CELL + GAP)}px`;
+        cell.style.top = `${HEAD + Math.floor(index / 7) * (CELL + GAP)}px`;
+        grid.appendChild(cell);
+        if (day < 1 || day > T.lastDay) {
+          cell.classList.add('blank');
+          continue;
+        }
+        const slot = document.createElement('div');
+        slot.className = 'slot';
+        const q = document.createElement('div');
+        q.className = 'q';
+        q.textContent = '?';
+        slot.appendChild(q);
+        questions.push(q);
+        const door = document.createElement('div');
+        door.className = 'door';
+        door.style.background = wrap(WRAPS[(day * 3) % WRAPS.length]);
+        door.innerHTML = `<div class="num">${day}</div><div class="shade"></div>`;
+        cell.appendChild(slot);
+        cell.appendChild(door);
+
+        // One a day, evenly from "first" to "thirty-first".
+        const opens = seconds(T.doorsFrom + ((day - 1) / (T.lastDay - 1)) * (T.doorsTo - T.doorsFrom));
+        tl.fromTo(door, { rotationY: 0 }, { rotationY: -112, duration: 0.34, ease: 'power2.out' }, opens);
+        tl.fromTo(door.querySelector('.shade'), { opacity: 0 }, { opacity: 0.55, duration: 0.34, ease: 'power1.in' }, opens);
+        tl.fromTo(q, { scale: 0.4, opacity: 0 }, { scale: 1, opacity: 1, duration: 0.26, ease: 'back.out(3)' }, opens + 0.06);
+      }
+
+      // "Every day": the whole month answers, day 1 to day 31.
+      questions.forEach((q, i) => {
+        const at = seconds(T.everyDay) + i * 0.014;
+        tl.to(q, { scale: 1.32, duration: 0.11, ease: 'power2.out' }, at);
+        tl.to(q, { scale: 1, duration: 0.2, ease: 'power2.inOut' }, at + 0.11);
+      });
+
+      // The month rises with the cut.
+      tl.fromTo('#grid', { opacity: 0, scale: 0.94, transformOrigin: '50% 40%' },
+        { opacity: 1, scale: 1, duration: 0.32, ease: 'power3.out' }, 0);
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.calendar = tl;
+    </script>
+  </body>
+</html>

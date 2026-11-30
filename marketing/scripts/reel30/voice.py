@@ -1,6 +1,6 @@
 """The reel's voice-over, and when each word of it lands.
 
-Reads the script from src/reels/app30/timeline.json, speaks each line with
+Reads the script from src/reels/<reel>/timeline.json, speaks each line with
 Kokoro (open weights, Apache-2.0, runs locally), lays the lines on the timeline
 and transcribes the result with Whisper. Whisper is here for two jobs:
 
@@ -13,7 +13,11 @@ Whisper's transcript: it hears "as" where the brand is "AS".
 To use a real recording instead, pass --recording narration.wav. The lines must
 be in script order. Everything downstream re-times itself.
 
-    .venv/Scripts/python.exe -I scripts/reel30/voice.py [--voice af_heart] [--speed 1.06]
+    .venv/Scripts/python.exe -I scripts/reel30/voice.py [--reel app30] [--voice af_heart] [--speed 1.06]
+
+Every voiced reel in the studio uses this script: --reel names the folder under
+src/reels/, and the timeline's optional "audio" key names where vo.wav goes
+(public/reel30 when it has none, which is the 30-second reel).
 """
 
 import argparse
@@ -36,9 +40,6 @@ os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
 from faster_whisper import WhisperModel  # noqa: E402
 from kokoro_onnx import Kokoro  # noqa: E402
 
-TIMELINE = ROOT / "src/reels/app30/timeline.json"
-WORDS = ROOT / "src/reels/app30/words.json"
-OUT = ROOT / "public/reel30"
 MODELS = ROOT / ".tools/models"
 SR = 44100
 
@@ -47,9 +48,45 @@ def tokens(text):
     return text.split()
 
 
+_UNITS = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_ORDINALS = {
+    "first": 1, "second": 2, "third": 3, "fifth": 5, "eighth": 8, "ninth": 9, "twelfth": 12,
+    "twentieth": 20, "thirtieth": 30,
+}
+
+
+def _number(word):
+    """'thirtyone' -> 31, 'thirtyfirst' -> 31, '31st' -> 31. None if it isn't one."""
+    digits = re.fullmatch(r"(\d+)(?:st|nd|rd|th)?", word)
+    if digits:
+        return int(digits.group(1))
+    if word in _ORDINALS:
+        return _ORDINALS[word]
+    if word.endswith("th") and word[:-2] in _UNITS:
+        return _UNITS.index(word[:-2])
+    if word in _UNITS:
+        return _UNITS.index(word)
+    if word in _TENS:
+        return _TENS[word]
+    for tens, value in _TENS.items():
+        if word.startswith(tens):
+            rest = _number(word[len(tens):])
+            if rest is not None and 0 < rest < 10:
+                return value + rest
+    return None
+
+
 def norm(token):
-    """Compare spoken words without case, punctuation or the dots in 'A.S.'."""
-    return re.sub(r"[^a-z0-9]", "", token.lower())
+    """Compare spoken words without case, punctuation or the dots in 'A.S.'.
+
+    Numbers compare by value, because Whisper writes "Thirty-one" as "31" and
+    "the thirty-first" as "the 31st": a mismatch there would leave the word to be
+    guessed between its neighbours rather than timed.
+    """
+    word = re.sub(r"[^a-z0-9]", "", token.lower())
+    value = _number(word)
+    return str(value) if value is not None else word
 
 
 def clean_voice(audio):
@@ -148,6 +185,7 @@ def refine(times, clip, fps):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--reel", default="app30", help="a folder under src/reels/")
     parser.add_argument("--voice", default="af_heart")
     parser.add_argument("--speed", type=float, default=1.06)
     parser.add_argument("--model", default="base.en")
@@ -155,7 +193,10 @@ def main():
     parser.add_argument("--measure", action="store_true", help="print line lengths and stop")
     args = parser.parse_args()
 
-    timeline = json.loads(TIMELINE.read_text(encoding="utf8"))
+    reel = ROOT / "src/reels" / args.reel
+    timeline = json.loads((reel / "timeline.json").read_text(encoding="utf8"))
+    WORDS = reel / "words.json"
+    OUT = ROOT / timeline.get("audio", "public/reel30")
     fps = timeline["fps"]
     total = timeline["total"] / fps
     lines = timeline["lines"]

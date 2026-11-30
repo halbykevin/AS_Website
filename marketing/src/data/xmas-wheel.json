@@ -1,0 +1,17 @@
+{
+  "draft": true,
+  "note": "A PROPOSAL, not the live wheel. The owner asked for a new December wheel with free event tickets and discounts on the item of the day. Set these slices in the store admin (/admin/spin), then run `npm run xmas:wheel`, which replaces this file with the live wheel and clears `draft`. The build warns while this is a draft, because the wheel in the advert must be the wheel in the app.",
+  "fetchedAt": null,
+  "api": "https://store-api.as.com.lb",
+  "cooldownHours": 24,
+  "slices": [
+    { "label": "Free Event Ticket", "type": "gift", "value": 0, "color": "#E1BE6A" },
+    { "label": "3% Off", "type": "percent", "value": 3, "color": "#A41E22" },
+    { "label": "Try your luck again", "type": "none", "value": 0, "color": "#163A2C" },
+    { "label": "5% Off", "type": "percent", "value": 5, "color": "#FBF7F0" },
+    { "label": "Free Event Ticket", "type": "gift", "value": 0, "color": "#E1BE6A" },
+    { "label": "7% Off", "type": "percent", "value": 7, "color": "#7E1519" },
+    { "label": "Try your luck again", "type": "none", "value": 0, "color": "#163A2C" },
+    { "label": "10% Off", "type": "percent", "value": 10, "color": "#A41E22" }
+  ]
+}

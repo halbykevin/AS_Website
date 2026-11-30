@@ -1,0 +1,47 @@
+{
+  "fps": 30,
+  "bpm": 120,
+  "total": 720,
+  "wipe": 8,
+  "audio": "public/xmas",
+  "wheel": {
+    "winner": "Free Event Ticket",
+    "turns": 5,
+    "offset": 0.1,
+    "bezier": [0.1, 0.72, 0.16, 1]
+  },
+  "cues": {
+    "flipFrom": 3,
+    "flipLand": { "line": "hook", "word": 2, "offset": -2 },
+    "gifts": { "line": "hook", "word": 3, "offset": -1 },
+    "doorsFrom": { "line": "dates", "word": 2, "offset": -1 },
+    "doorsTo": { "line": "dates", "word": 5, "offset": -1 },
+    "everyDay": { "line": "dates", "word": 9, "offset": 0 },
+    "lidPop": { "line": "insta", "word": 0, "offset": -2 },
+    "handle": { "line": "insta", "word": 3, "offset": 0 },
+    "wheelLand": { "line": "win", "word": 5, "offset": -3 },
+    "tagSwing": { "line": "discount", "word": 2, "offset": -5 },
+    "ctaIcon": 513,
+    "badgeApple": { "line": "cta", "word": 6, "offset": 0 },
+    "badgeGoogle": { "line": "cta", "word": 9, "offset": 0 },
+    "merry": { "line": "merry", "word": 0, "offset": 0 }
+  },
+  "scenes": [
+    { "id": "hook", "start": 0, "dur": 90 },
+    { "id": "calendar", "start": 90, "dur": 105 },
+    { "id": "reveal", "start": 195, "dur": 90 },
+    { "id": "spin", "start": 285, "dur": 150 },
+    { "id": "discount", "start": 435, "dur": 75 },
+    { "id": "cta", "start": 510, "dur": 210 }
+  ],
+  "lines": [
+    { "id": "hook", "at": 6, "say": "Thirty-one days. Thirty-one items.", "show": "31 days. 31 items." },
+    { "id": "dates", "at": 96, "say": "From December first to the thirty-first, a new item every day,", "show": "From December 1st to the 31st, a new item every day," },
+    { "id": "insta", "at": 216, "say": "revealed on our Instagram.", "show": "Revealed on our Instagram." },
+    { "id": "spin", "at": 291, "say": "Spin the wheel in the A.S. app", "show": "Spin the wheel in the AS app" },
+    { "id": "win", "at": 357, "say": "for a chance to win a free ticket to any event,", "show": "for a chance to win a free ticket to any event," },
+    { "id": "discount", "at": 441, "say": "or a discount on the item of the day.", "show": "or a discount on the item of the day." },
+    { "id": "cta", "at": 519, "say": "Download the A.S. app on the App Store or Google Play.", "show": "Download the AS app on the App Store or Google Play." },
+    { "id": "merry", "at": 630, "say": "Merry Christmas!", "show": "Merry Christmas!" }
+  ]
+}

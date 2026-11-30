@@ -1,0 +1,134 @@
+{
+  "//": "Every piece of live-action footage in the hosting reel, where it came from, and under what licence. scripts/host/footage.mjs re-checks each licence on the source page, fetches the file with yt-dlp, and cuts it to 9:16 with ffmpeg. `in`/`dur` are seconds of the source; `focus` is where the 9:16 window sits across (and down) the frame, 0..1; `speed` below 1 is slow motion. Only `mixkit-free` and `own` may appear here: Mixkit's *Restricted* licence forbids company social media and advertising, and most of its crowd footage is Restricted.",
+  "checked": "2026-11-26",
+  "licences": {
+    "mixkit-free": {
+      "name": "Mixkit Stock Video Free License",
+      "url": "https://mixkit.co/license/#videoFree",
+      "terms": "Commercial use, online marketing ads and social media posts allowed; attribution not required. Brands or trademarks that appear inside a clip are not covered, so none of the clips below show one."
+    },
+    "own": {
+      "name": "AS Company's own footage",
+      "terms": "Shot by or for AS Company. Use this for a recording of an event AS actually hosted."
+    }
+  },
+  "clips": [
+    {
+      "id": "concert",
+      "page": "https://mixkit.co/free-stock-video/person-singing-on-stage-490/",
+      "media": "https://assets.mixkit.co/videos/490/490-2160.mp4",
+      "licence": "mixkit-free",
+      "in": 3.1,
+      "dur": 1.25,
+      "focus": [
+        0.7,
+        0.5
+      ],
+      "zoom": 1.08
+    },
+    {
+      "id": "tournament",
+      "page": "https://mixkit.co/free-stock-video/a-young-man-in-front-of-the-computer-screen-celebrates-51612/",
+      "media": "https://assets.mixkit.co/videos/51612/51612-2160.mp4",
+      "licence": "mixkit-free",
+      "in": 3.85,
+      "dur": 1.5,
+      "focus": [
+        0.6,
+        0.5
+      ],
+      "zoom": 1.05
+    },
+    {
+      "id": "game",
+      "page": "https://mixkit.co/free-stock-video/talented-basketball-player-dunking-44454/",
+      "media": "https://assets.mixkit.co/videos/44454/44454-2160.mp4",
+      "licence": "mixkit-free",
+      "in": 0.4,
+      "dur": 1.25,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "zoom": 1
+    },
+    {
+      "id": "festival",
+      "page": "https://mixkit.co/free-stock-video/stage-of-an-electronic-music-festival-4188/",
+      "media": "https://assets.mixkit.co/videos/4188/4188-1080.mp4",
+      "licence": "mixkit-free",
+      "in": 9,
+      "dur": 0.7,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "zoom": 1
+    },
+    {
+      "id": "dj",
+      "page": "https://mixkit.co/free-stock-video/dj-playing-on-a-stage-with-led-screens-4187/",
+      "media": "https://assets.mixkit.co/videos/4187/4187-1080.mp4",
+      "licence": "mixkit-free",
+      "in": 0,
+      "dur": 0.7,
+      "focus": [
+        0.42,
+        0.5
+      ],
+      "zoom": 1
+    },
+    {
+      "id": "match",
+      "page": "https://mixkit.co/free-stock-video/semi-pro-soccer-game-43485/",
+      "media": "https://assets.mixkit.co/videos/43485/43485-2160.mp4",
+      "licence": "mixkit-free",
+      "in": 1.6,
+      "dur": 0.7,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "zoom": 1
+    },
+    {
+      "id": "disco",
+      "page": "https://mixkit.co/free-stock-video/visual-effect-of-disco-ball-spinning-49079/",
+      "media": "https://assets.mixkit.co/videos/49079/49079-2160.mp4",
+      "licence": "mixkit-free",
+      "in": 2,
+      "dur": 0.7,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "zoom": 1
+    },
+    {
+      "id": "show",
+      "page": "https://mixkit.co/free-stock-video/people-dancing-at-a-music-festival-4186/",
+      "media": "https://assets.mixkit.co/videos/4186/4186-1080.mp4",
+      "licence": "mixkit-free",
+      "in": 0.2,
+      "dur": 4,
+      "focus": [
+        0.62,
+        0.5
+      ],
+      "zoom": 1
+    },
+    {
+      "id": "crowd",
+      "page": "https://mixkit.co/free-stock-video/audience-of-a-music-festival-4185/",
+      "media": "https://assets.mixkit.co/videos/4185/4185-1080.mp4",
+      "licence": "mixkit-free",
+      "in": 0.2,
+      "dur": 4.3,
+      "focus": [
+        0.5,
+        0.5
+      ],
+      "zoom": 1
+    }
+  ]
+}

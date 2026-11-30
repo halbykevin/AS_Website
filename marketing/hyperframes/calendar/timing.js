@@ -1,0 +1,2 @@
+// Written by scripts/xmas/build.mjs. Do not edit.
+window.TIMING = {"start":90,"fps":30,"duration":3.7666666666666666,"words":[{"w":"From","f":96},{"w":"December","f":98.7},{"w":"1st","f":103.5},{"w":"to","f":120.3},{"w":"the","f":123.9},{"w":"31st,","f":129},{"w":"a","f":158},{"w":"new","f":160},{"w":"item","f":164.1},{"w":"every","f":179},{"w":"day,","f":182.7}],"doorsFrom":103,"doorsTo":128,"everyDay":179,"firstWeekday":1,"lastDay":31};

@@ -1,0 +1,199 @@
+{
+  "fps": 30,
+  "bpm": 120,
+  "total": 900,
+  "wipe": 8,
+  "audio": "public/host",
+  "cues": {
+    "cutTournament": {
+      "line": "tournament",
+      "word": 0,
+      "offset": -2
+    },
+    "cutGame": {
+      "line": "game",
+      "word": 0,
+      "offset": -2
+    },
+    "flashFrom": {
+      "line": "anything",
+      "word": 0,
+      "offset": -2
+    },
+    "hostMark": {
+      "line": "host",
+      "word": 3,
+      "offset": -2
+    },
+    "stageDrop": {
+      "line": "stage",
+      "word": 3,
+      "offset": -1
+    },
+    "labelsFrom": {
+      "line": "stage",
+      "word": 5,
+      "offset": 0
+    },
+    "seatsFrom": {
+      "line": "stage",
+      "word": 7,
+      "offset": -1
+    },
+    "seatsTo": 384,
+    "entrance": 391,
+    "tapOne": {
+      "line": "tickets",
+      "word": 2,
+      "offset": -1
+    },
+    "tapTwo": {
+      "line": "tickets",
+      "word": 3,
+      "offset": -3
+    },
+    "book": {
+      "line": "tickets",
+      "word": 3,
+      "offset": 12
+    },
+    "ticketOut": {
+      "line": "tickets",
+      "word": 4,
+      "offset": -2
+    },
+    "qrDraw": {
+      "line": "tickets",
+      "word": 8,
+      "offset": -2
+    },
+    "admit": {
+      "line": "door",
+      "word": 3,
+      "offset": -2
+    },
+    "fullHouse": 632,
+    "chips": {
+      "line": "rest",
+      "word": 1,
+      "offset": 0
+    },
+    "ctaMark": 753,
+    "whatsapp": {
+      "line": "whatsapp",
+      "word": 4,
+      "offset": -2
+    }
+  },
+  "scenes": [
+    {
+      "id": "hook",
+      "start": 0,
+      "dur": 150
+    },
+    {
+      "id": "host",
+      "start": 150,
+      "dur": 105
+    },
+    {
+      "id": "hall",
+      "start": 255,
+      "dur": 150
+    },
+    {
+      "id": "tickets",
+      "start": 405,
+      "dur": 135
+    },
+    {
+      "id": "door",
+      "start": 540,
+      "dur": 105
+    },
+    {
+      "id": "rest",
+      "start": 645,
+      "dur": 105
+    },
+    {
+      "id": "cta",
+      "start": 750,
+      "dur": 150
+    }
+  ],
+  "lines": [
+    {
+      "id": "concert",
+      "at": 4,
+      "say": "A concert.",
+      "show": "A concert."
+    },
+    {
+      "id": "tournament",
+      "at": 32,
+      "say": "A gaming tournament.",
+      "show": "A gaming tournament."
+    },
+    {
+      "id": "game",
+      "at": 72,
+      "say": "A big game.",
+      "show": "A big game."
+    },
+    {
+      "id": "anything",
+      "at": 102,
+      "say": "Anything you want.",
+      "show": "Anything you want."
+    },
+    {
+      "id": "host",
+      "at": 156,
+      "say": "Now, A.S. Company hosts your event.",
+      "show": "Now, AS Company hosts your event."
+    },
+    {
+      "id": "stage",
+      "at": 261,
+      "say": "We design your stage and seat map, seat by seat,",
+      "show": "We design your stage and seat map, seat by seat,"
+    },
+    {
+      "id": "tickets",
+      "at": 411,
+      "say": "sell your tickets online, each with its own QR code,",
+      "show": "sell your tickets online, each with its own QR code,"
+    },
+    {
+      "id": "door",
+      "at": 546,
+      "say": "and scan every guest in at the door.",
+      "show": "and scan every guest in at the door."
+    },
+    {
+      "id": "show",
+      "at": 651,
+      "say": "You bring the show.",
+      "show": "You bring the show."
+    },
+    {
+      "id": "rest",
+      "at": 690,
+      "say": "We handle the rest.",
+      "show": "We handle the rest."
+    },
+    {
+      "id": "cta",
+      "at": 756,
+      "say": "Host your event with A.S.",
+      "show": "Host your event with AS."
+    },
+    {
+      "id": "whatsapp",
+      "at": 804,
+      "say": "Talk to us on WhatsApp.",
+      "show": "Talk to us on WhatsApp."
+    }
+  ]
+}

@@ -23,6 +23,10 @@ import Background from './components/Background';
 import { baseText } from './lib/fonts';
 import AppReel30 from './reels/app30/AppReel30';
 import reel30 from './reels/app30/timeline.json';
+import ChristmasReel from './reels/xmas/ChristmasReel';
+import xmasReel from './reels/xmas/timeline.json';
+import HostReel from './reels/host/HostReel';
+import hostReel from './reels/host/timeline.json';
 
 const SCENE_COMPONENTS = { hook: Hook, shop: Shop, bag: Bag, wallet: Wallet, spin: Spin, events: Events, assistant: Assistant, cta: Cta };
 
@@ -44,6 +48,24 @@ export const RemotionRoot = () => (
       component={AppReel30}
       durationInFrames={reel30.total}
       fps={reel30.fps}
+      width={canvas.width}
+      height={canvas.height}
+    />
+
+    <Composition
+      id="ChristmasReel"
+      component={ChristmasReel}
+      durationInFrames={xmasReel.total}
+      fps={xmasReel.fps}
+      width={canvas.width}
+      height={canvas.height}
+    />
+
+    <Composition
+      id="HostReel"
+      component={HostReel}
+      durationInFrames={hostReel.total}
+      fps={hostReel.fps}
       width={canvas.width}
       height={canvas.height}
     />

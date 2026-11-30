@@ -1,0 +1,232 @@
+<!doctype html>
+<!--
+  The hall beat of the hosting reel, rendered with HyperFrames and played back
+  inside Remotion as public/host/hall.mp4.
+
+  The hall is a real one: the seat map AS built in the admin's editor for an
+  event it hosts (src/data/host.json, geometry only, no event name, no prices,
+  no sales). It is drawn the way the ticketing hub draws it, so seat by seat,
+  the rows lettered from the stage outwards, three zones. On "stage" the stage
+  drops in, on "seat map" the rows are lettered, on "seat by seat" the seats
+  rise row by row from A, and the count runs to the hall's real total.
+
+  timing.js is written by scripts/host/build.mjs from timeline.json, Whisper's
+  words.json and host.json, so the moments stay on the voice. music.py times
+  one note per row from the same cues.
+-->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&display=block" rel="stylesheet" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #15181A; }
+      #root {
+        position: relative; width: 1080px; height: 1920px; overflow: hidden;
+        font-family: 'Inter', sans-serif; font-variant-numeric: tabular-nums; color: #fff;
+        background: radial-gradient(70% 30% at 50% 44%, #2A1416, rgba(21,24,26,0) 80%), #15181A;
+      }
+      #glow { position: absolute; left: 0; right: 0; top: 560px; height: 700px; opacity: 0;
+        background: radial-gradient(42% 46% at 50% 30%, rgba(197,58,63,0.55), rgba(197,58,63,0) 75%); }
+      .headline { position: absolute; left: 76px; top: 190px; font-weight: 900; }
+      .row { white-space: nowrap; font-size: 98px; line-height: 1.04; letter-spacing: -3.8px; }
+      .red { color: #E0464C; }
+      .word { display: inline-block; margin-right: 0.22em; opacity: 0; transform-origin: left bottom; }
+      .word:last-child { margin-right: 0; }
+
+      #stagewrap { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; perspective: 1600px; perspective-origin: 540px 600px; }
+      #plane { position: absolute; transform-style: preserve-3d; }
+      .floor { position: absolute; inset: -20px; border-radius: 26px; background: #1C2124;
+        box-shadow: 0 0 0 2px rgba(255,255,255,0.05), 0 40px 120px rgba(0,0,0,0.6); }
+      .dot { position: absolute; width: 4px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.14); }
+      .label { position: absolute; width: 34px; text-align: center; font-size: 19px; font-weight: 800; color: rgba(255,255,255,0.5); opacity: 0; }
+      .seat { position: absolute; transform-style: preserve-3d; }
+      .seat .top { position: absolute; inset: 0; border-radius: 6px; transform: translateZ(9px);
+        box-shadow: inset 0 3px 0 rgba(255,255,255,0.28); }
+      .seat .front { position: absolute; left: 0; right: 0; top: 100%; height: 9px; transform-origin: top; transform: rotateX(90deg); border-radius: 0 0 4px 4px; }
+      .stage { position: absolute; transform-style: preserve-3d; }
+      .stage .top { position: absolute; inset: 0; border-radius: 8px; background: #0B0D0E; transform: translateZ(22px);
+        display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 800; letter-spacing: 6px; color: rgba(255,255,255,0.88);
+        box-shadow: 0 0 0 2px rgba(224,70,76,0.8), 0 0 40px rgba(224,70,76,0.7); }
+      .stage .front { position: absolute; left: 0; right: 0; top: 100%; height: 22px; transform-origin: top; transform: rotateX(90deg); background: #2B3135; border-radius: 0 0 6px 6px; }
+      .beam { position: absolute; transform-origin: 50% 0%; opacity: 0; mix-blend-mode: screen;
+        background: linear-gradient(180deg, rgba(255,232,200,0.55), rgba(255,232,200,0) 85%);
+        clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); }
+      .door { position: absolute; border-radius: 8px; border: 3px dashed rgba(16,185,129,0.9); background: rgba(16,185,129,0.12);
+        display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 800; letter-spacing: 2px; color: #34D399; opacity: 0; }
+
+      #count { position: absolute; left: 0; right: 0; top: 1340px; text-align: center; }
+      #count .n { font-size: 108px; font-weight: 900; letter-spacing: -4px; line-height: 1; }
+      #count .unit { font-size: 46px; font-weight: 800; color: rgba(255,255,255,0.7); letter-spacing: -1px; margin-left: 14px; }
+      #legend { display: flex; justify-content: center; gap: 30px; margin-top: 22px; }
+      .chip { display: flex; align-items: center; gap: 12px; font-size: 34px; font-weight: 800; opacity: 0; }
+      .chip i { width: 26px; height: 26px; border-radius: 7px; display: block; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="hall" data-start="0" data-duration="5.2667" data-width="1080" data-height="1920">
+      <div id="glow"></div>
+      <div class="headline">
+        <div class="row" id="rowA"></div>
+        <div class="row red" id="rowB"></div>
+        <div class="row" id="rowC"></div>
+        <div class="row" id="rowD"></div>
+      </div>
+      <div id="stagewrap"><div id="plane"><div class="floor"></div></div></div>
+      <div id="count"><span class="n" id="n">0</span><span class="unit">seats</span><div id="legend"></div></div>
+    </div>
+
+    <script src="timing.js"></script>
+    <script>
+      const T = window.TIMING;
+      const H = T.hall;
+      const seconds = reelFrame => Math.max(0, (reelFrame - T.start) / T.fps);
+      const tl = gsap.timeline({ paused: true });
+
+      // --- the headline: "We design / your stage / and seat map, / seat by seat," ---
+      const place = (rowId, list) => {
+        const row = document.getElementById(rowId);
+        list.forEach(word => {
+          const span = document.createElement('span');
+          span.className = 'word';
+          span.textContent = word.w;
+          row.appendChild(span);
+          tl.fromTo(span, { opacity: 0, y: 26, scale: 1.14 },
+            { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: 'back.out(2.2)' }, seconds(word.f - 2));
+        });
+      };
+      place('rowA', T.words.slice(0, 2));
+      place('rowB', T.words.slice(2, 4));
+      place('rowC', T.words.slice(4, 7));
+      place('rowD', T.words.slice(7));
+
+      // --- the hall, in the hub's proportions (seat 22 : pitch 26), scaled up ---
+      const STEP = 34;
+      const SEAT = 27;
+      const LABEL = 34;
+      const W = LABEL * 2 + H.cols * STEP;
+      const D = H.rows * STEP;
+      const plane = document.getElementById('plane');
+      plane.style.width = `${W}px`;
+      plane.style.height = `${D}px`;
+      plane.style.left = `${540 - W / 2}px`;
+      plane.style.top = `${990 - D / 2}px`;
+      const x = c => LABEL + c * STEP + (STEP - SEAT) / 2;
+      const y = r => r * STEP + (STEP - SEAT) / 2;
+
+      // A faint grid of dots: the empty room before anything is placed in it.
+      for (let r = 0; r < H.rows; r++) {
+        for (let c = 0; c < H.cols; c++) {
+          const dot = document.createElement('div');
+          dot.className = 'dot';
+          dot.style.left = `${LABEL + c * STEP + STEP / 2 - 2}px`;
+          dot.style.top = `${r * STEP + STEP / 2 - 2}px`;
+          plane.appendChild(dot);
+        }
+      }
+
+      // The room tilts from a plan into a hall as it fills.
+      tl.fromTo(plane, { rotationX: 22, rotationZ: -7, scale: 0.86, transformOrigin: '50% 50%' },
+        { rotationX: 37, rotationZ: 0, scale: 1, duration: T.duration, ease: 'power2.out' }, 0);
+      tl.fromTo(plane, { opacity: 0 }, { opacity: 1, duration: 0.35, ease: 'power1.out' }, 0);
+
+      // The stage drops in on "stage", with two beams over the house.
+      const stageArea = H.areas.find(a => a.kind === 'stage');
+      if (stageArea) {
+        const stage = document.createElement('div');
+        stage.className = 'stage';
+        Object.assign(stage.style, {
+          left: `${LABEL + stageArea.c * STEP - STEP}px`, top: `${stageArea.r * STEP + 2}px`,
+          width: `${(stageArea.w + 2) * STEP}px`, height: `${stageArea.h * STEP - 4}px`
+        });
+        stage.innerHTML = '<div class="top">STAGE</div><div class="front"></div>';
+        plane.appendChild(stage);
+        const drop = seconds(T.stageDrop);
+        tl.fromTo(stage, { z: 420, opacity: 0 }, { z: 0, opacity: 1, duration: 0.34, ease: 'bounce.out' }, drop);
+        tl.fromTo('#glow', { opacity: 0 }, { opacity: 1, duration: 0.5, ease: 'power2.out' }, drop + 0.12);
+        [-1, 1].forEach(side => {
+          const beam = document.createElement('div');
+          beam.className = 'beam';
+          Object.assign(beam.style, {
+            left: `${LABEL + (stageArea.c + stageArea.w / 2) * STEP - 190}px`, top: `${(stageArea.r + 1) * STEP}px`,
+            width: '380px', height: `${D - STEP * 2}px`, transform: `translateZ(2px) rotate(${side * 20}deg)`
+          });
+          plane.appendChild(beam);
+          tl.fromTo(beam, { opacity: 0 }, { opacity: 0.45, duration: 0.3 }, drop + 0.1);
+          tl.fromTo(beam, { rotation: side * 22 }, { rotation: -side * 14, duration: T.duration - drop, ease: 'sine.inOut' }, drop + 0.1);
+        });
+      }
+
+      // On "seat map": every row is lettered, A at the stage, both sides of the hall.
+      H.rowLabels.forEach(({ r, label }, i) => {
+        [0, LABEL + H.cols * STEP].forEach(left => {
+          const el = document.createElement('div');
+          el.className = 'label';
+          el.textContent = label;
+          el.style.left = `${left + 2}px`;
+          el.style.top = `${y(r) + 2}px`;
+          el.style.transform = 'translateZ(1px)';
+          plane.appendChild(el);
+          tl.fromTo(el, { opacity: 0 }, { opacity: 1, duration: 0.12 }, seconds(T.labelsFrom) + i * 0.025);
+        });
+      });
+
+      // "Seat by seat": row A to row O, each row left to right.
+      const rows = [...new Set(H.seats.map(s => s.r))].sort((a, b) => a - b);
+      const rowAt = i => T.seatsFrom + (i / Math.max(1, rows.length - 1)) * (T.seatsTo - T.seatsFrom);
+      const shade = (hex, amount) => {
+        const n = parseInt(hex.slice(1), 16);
+        const ch = s => Math.max(0, Math.min(255, Math.round(((n >> s) & 255) * amount)));
+        return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+      };
+      const counter = { n: 0 };
+      H.seats.forEach(s => {
+        const zone = H.zones[s.zone];
+        const seat = document.createElement('div');
+        seat.className = 'seat';
+        Object.assign(seat.style, { left: `${x(s.c)}px`, top: `${y(s.r)}px`, width: `${SEAT}px`, height: `${SEAT}px` });
+        seat.innerHTML = `<div class="top" style="background:${zone.color}"></div><div class="front" style="background:${shade(zone.color, 0.55)}"></div>`;
+        plane.appendChild(seat);
+        const rowIndex = rows.indexOf(s.r);
+        const at = seconds(rowAt(rowIndex)) + (s.c / H.cols) * 0.2;
+        tl.fromTo(seat, { z: 90, scale: 0.2, opacity: 0 }, { z: 0, scale: 1, opacity: 1, duration: 0.26, ease: 'back.out(2)' }, at);
+      });
+      tl.to(counter, {
+        n: H.seats.length, duration: seconds(T.seatsTo) - seconds(T.seatsFrom) + 0.22, ease: 'none',
+        onUpdate: () => { document.getElementById('n').textContent = Math.round(counter.n); }
+      }, seconds(T.seatsFrom));
+
+      // The zones, named as their first row fills.
+      const legend = document.getElementById('legend');
+      H.zones.forEach((zone, z) => {
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.innerHTML = `<i style="background:${zone.color}"></i>${zone.name}`;
+        legend.appendChild(chip);
+        const first = rows.indexOf(Math.min(...H.seats.filter(s => s.zone === z).map(s => s.r)));
+        tl.fromTo(chip, { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.22, ease: 'back.out(2)' }, seconds(rowAt(first)));
+      });
+      tl.fromTo('#count', { opacity: 0 }, { opacity: 1, duration: 0.2 }, seconds(T.seatsFrom) - 0.1);
+
+      // The way in, last.
+      const doorArea = H.areas.find(a => a.kind === 'entrance');
+      if (doorArea) {
+        const door = document.createElement('div');
+        door.className = 'door';
+        door.textContent = (doorArea.label || 'Entrance').toUpperCase();
+        Object.assign(door.style, {
+          left: `${LABEL + doorArea.c * STEP - STEP}px`, top: `${doorArea.r * STEP + 3}px`,
+          width: `${(doorArea.w + 2) * STEP}px`, height: `${doorArea.h * STEP - 6}px`, transform: 'translateZ(1px)'
+        });
+        plane.appendChild(door);
+        tl.fromTo(door, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.24, ease: 'back.out(2)' }, seconds(T.entrance));
+      }
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines.hall = tl;
+    </script>
+  </body>
+</html>

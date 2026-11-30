@@ -10,3 +10,17 @@ public/reel30/music.wav
 public/reel30/sfx.wav
 # HyperFrames' editor state: local history pointers into ~/.cache, machine-specific.
 hyperframes/**/.hyperframes/
+# The Christmas reel's intermediates, same rule: mix.wav, nomusic.wav, vo.wav and
+# calendar.mp4 are kept.
+public/xmas/*_raw.wav
+public/xmas/music.wav
+public/xmas/sfx.wav
+# The hosting reel's intermediates, same rule: mix.wav, nomusic.wav, vo.wav, hall.mp4 and
+# the cut footage are kept. Its 4K footage sources stay in .tools/footage.
+public/host/*_raw.wav
+public/host/music.wav
+public/host/sfx.wav
+# The hosting reel's cut stock clips stay out of git: the repo is public, and a
+# stock licence covers using a clip in the reel, not publishing the file itself.
+# scripts/host/footage.mjs re-creates them (licence re-checked) on any machine.
+public/host/footage/
