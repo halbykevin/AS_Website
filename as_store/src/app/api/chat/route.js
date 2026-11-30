@@ -6,12 +6,18 @@
 // render genuine ProductTiles — live price, working Add to Bag — instead of the
 // model retyping details it might get wrong.
 //
+// Two clients, one assistant: the website's ChatWidget and the app's assistant
+// screen. What the model is told, and what of a product leaves this route, is
+// in lib/assistantRules.js.
+//
 // The API key lives here and only here (see lib/ai.js). Nothing in this file is
 // ever sent to the browser.
 
 import { NextResponse } from 'next/server'
 import { askModel, aiConfigured, AiError } from '@/lib/ai'
 import { searchCatalog, loadProduct, loadPage, loadCategories } from '@/lib/catalog'
+import { loadSettings } from '@/lib/site'
+import { systemPrompt, publicProduct, brief } from '@/lib/assistantRules'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -92,19 +98,6 @@ const TOOLS = [
   },
 ]
 
-// Trim a product to what the model needs to choose and describe it. Sending
-// whole rows wastes tokens and tempts it to quote fields we'd rather it didn't
-// (stock is meaningless in this database — see the system prompt).
-const brief = (p) => ({
-  slug: p.slug,
-  name: p.name,
-  price: p.price,
-  oldPrice: p.oldPrice || undefined,
-  brand: p.brand || undefined,
-  category: p.category || undefined,
-  tagline: p.tagline || undefined,
-})
-
 // `cards` collects what the widget will render. A search REPLACES it (the newest
 // search is what the customer asked about); looking up one product ADDS it.
 // Deriving the cards from the tool results — rather than parsing them out of the
@@ -149,39 +142,6 @@ async function runTool(name, args, cards) {
   return { error: 'unknown tool' }
 }
 
-// --- Prompt ----------------------------------------------------------------
-function systemPrompt(categories) {
-  return `You are the shopping assistant for AS Store, an electronics retailer in Lebanon.
-Prices are in USD.
-
-HOW TO ANSWER
-- Use the tools for every question about products, prices or policies. Never answer those from your own knowledge.
-- Search with the product type or brand only ("laptop", "logitech mouse"). The search requires every word to match, so use-case words like "for design work" or "gaming" find nothing. Search broadly, then judge which results suit the customer.
-- If a search comes back empty or very small, try again with fewer words before telling the customer you found nothing.
-- NEVER answer about a different kind of product than the one asked for. If you cannot find what they asked for, say exactly that — do not substitute another category.
-- State only facts that came back from a tool. If a detail isn't in the result, say you don't have it.
-- Reply in the language the customer writes in (Arabic, French or English).
-- The catalog is written in ENGLISH ONLY, so always translate the request into English keywords before searching — searching in Arabic or French returns nothing. "بدي ماوس لاسلكي رخيص" → search "wireless mouse", then answer in Arabic.
-
-FORMATTING — THIS MATTERS
-The results of your most recent search are ALWAYS shown to the customer as cards
-underneath your message, each with its picture, its live price and an Add to Bag
-button. They can already see them. So:
-- Your words must match what is on screen. If the results are not really what they asked for, say what they ARE rather than pretending nothing is there: "We don't carry that model, but here are the iPhones we do have."
-- NEVER write a list of products. No bullet points, no names with prices in brackets, no markdown.
-- Write ONE or TWO short sentences: what you found, and anything genuinely useful about choosing between them ("the two HP OmniBooks differ only in memory").
-- Only name a specific product when you are recommending one above the others, or answering about that one product.
-- Never write out a price unless the customer asked about one specific product's price.
-
-WHAT YOU MUST NOT DO
-- Never state whether something is in stock, reserved, or how many are left — that information does not exist here. If asked, say you can't confirm availability and to send a message via the contact page.
-- Never invent or estimate a price, specification, delivery time or warranty term.
-- Never promise a discount, a delivery date, or anything about an existing order. For order questions, point to the account's Orders page.
-- If nothing matches, say so plainly and suggest leaving a message on the contact page. Do not offer a substitute you haven't looked up.
-
-Categories available: ${categories.map((c) => c.slug).join(', ')}`
-}
-
 // --- Route -----------------------------------------------------------------
 export async function POST(req) {
   if (!aiConfigured()) {
@@ -212,10 +172,13 @@ export async function POST(req) {
 
   if (!history.length) return NextResponse.json({ error: 'Say something first.' }, { status: 400 })
 
-  const categories = await loadCategories()
-  const system = systemPrompt(categories)
+  const [categories, settings] = await Promise.all([loadCategories(), loadSettings()])
+  // The VAT rate decides whether prices are said with "+ VAT" (see systemPrompt).
+  const system = systemPrompt({ categories, vatPercent: Number(settings?.vat?.percent) || 0 })
   const cards = [] // the products the widget will render, from tool results
   const messages = [...history]
+
+  const answer = (reply) => NextResponse.json({ reply, products: cards.slice(0, 6).map(publicProduct) })
 
   try {
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
@@ -225,10 +188,7 @@ export async function POST(req) {
       const { text, toolCalls } = await askModel({ system, messages, tools })
 
       if (!toolCalls.length) {
-        return NextResponse.json({
-          reply: text || "Sorry — I couldn't find an answer for that.",
-          products: cards.slice(0, 6),
-        })
+        return answer(text || "Sorry — I couldn't find an answer for that.")
       }
 
       messages.push({ role: 'model', toolCalls })

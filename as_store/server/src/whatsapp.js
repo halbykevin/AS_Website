@@ -77,8 +77,11 @@ whatsappRouter.post('/api/whatsapp/webhook', (req, res) => {
           const err = s.errors ? ` ${JSON.stringify(s.errors)}` : ''
           console.log(`[whatsapp] message ${s.id} → ${s.status}${err}`)
         }
+        // Ids and types only: a message body or a sender's number is personal
+        // data, and PM2 logs are kept, copied and read by more people than the
+        // admin.
         for (const m of v.messages || []) {
-          console.log(`[whatsapp] inbound from ${m.from}: ${m.text?.body ?? `(${m.type})`}`)
+          console.log(`[whatsapp] inbound ${m.id} (${m.type})`)
         }
       }
     }

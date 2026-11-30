@@ -44,7 +44,9 @@ export const qtyLabelOf = (item) =>
 // same floor-onto-the-grid, same 1e6 guard against 7.5 / 0.01 landing on
 // 749.9999999999999, same settle at two decimals. This exists so the bag can
 // show the figure before the order is created, never to decide it.
-const clampQty = (q, item) => {
+// Exported for /cart/add, which has to say when a link asked for more than a
+// product allows.
+export const clampQty = (q, item) => {
   const step = stepOf(item)
   const min = minQtyOf(item)
   const n = Number(q)
