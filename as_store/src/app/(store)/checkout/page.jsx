@@ -16,8 +16,9 @@ import {
 import Icon from '@/components/Icon.jsx'
 import { useAccount, accountApi } from '@/lib/account'
 import { Field, inputCls } from '@/components/AccountUI.jsx'
-import { money, deliveryFeeFor, vatAmountFor, isValidMobile } from '@/lib/orders'
+import { money, deliveryFeeFor, vatAmountFor, isValidMobile, shownPrice, withVat } from '@/lib/orders'
 import { trackBeginCheckout } from '@/lib/analytics'
+import { useVat } from '@/lib/vat'
 import { useWallet, creditFor, spendableOn } from '@/lib/wallet'
 
 const API = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8081'
@@ -54,8 +55,12 @@ export default function CheckoutPage() {
   // Delivery and VAT pricing, fetched live so the summary matches what the API
   // will charge. Until it arrives delivery shows as free and no VAT line
   // appears, rather than guessing numbers the server might not agree with.
+  // VAT starts from the rate the layout already loaded, so the summary opens on
+  // the same VAT-inclusive prices the bag showed instead of flashing them
+  // without VAT until the fetch below lands.
+  const layoutVat = useVat()
   const [delivery, setDelivery] = useState(null)
-  const [vat, setVat] = useState(null)
+  const [vat, setVat] = useState(Number(layoutVat?.percent) > 0 ? layoutVat : null)
   useEffect(() => {
     let alive = true
     fetch(`${API}/api/settings`, { cache: 'no-store' })
@@ -110,6 +115,22 @@ export default function CheckoutPage() {
   // so it comes off after VAT — the tax is on the goods whoever's money buys
   // them, and the server prices it exactly this way.
   const payable = total + deliveryFee + vatAmount - discount
+
+  // The summary shows every figure WITH VAT, like the rest of the website (see
+  // shownPrice in lib/orders.js) — Google compares the price at checkout with
+  // the product page and the feed. The money above stays the server's
+  // arithmetic, untouched; these rows are derived from it so that they add up
+  // to exactly the total charged: the subtotal is what the bag costs with
+  // delivery and VAT minus the delivery row, and a reward is whatever it takes
+  // off that (its own VAT included).
+  const r2 = (n) => Math.round(n * 100) / 100
+  const lineShown = (i) => r2(shownPrice(i.price, i, vat) * i.qty)
+  const deliveryShown = exclusiveOnly ? 0 : withVat(deliveryFee, vat)
+  const grossShown = exclusiveOnly
+    ? total
+    : r2(total + deliveryFee + vatAmountFor(total + deliveryFee, vat))
+  const subtotalShown = r2(grossShown - deliveryShown)
+  const discountShown = discount > 0 ? r2(grossShown - payable) : 0
 
   // A reward that stops applying (the bag shrank below its minimum, or it was
   // spent on another device) must not silently ride along on the order. Keyed on
@@ -416,7 +437,7 @@ export default function CheckoutPage() {
                         <span className="min-w-0 flex-1">
                           <span className="block text-sm font-semibold text-as-ink">{v.label || v.code}</span>
                           <span className="mt-0.5 block text-sm text-as-ink/55">
-                            Saves {money(v.discount)}
+                            Saves {money(withVat(v.discount, vat))}
                           </span>
                         </span>
                       </button>
@@ -520,33 +541,27 @@ export default function CheckoutPage() {
                     </span>
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm text-as-ink">{i.title}</span>
-                  <span className="text-sm font-medium text-as-ink">{money(Number(i.price) * i.qty)}</span>
+                  <span className="text-sm font-medium text-as-ink">{money(lineShown(i))}</span>
                 </li>
               ))}
             </ul>
             <div className="mt-4 space-y-2 border-t border-as-ink/10 pt-4 text-sm">
               <div className="flex items-center justify-between text-as-ink/60">
                 <span>Subtotal</span>
-                <span>{money(total)}</span>
+                <span>{money(subtotalShown)}</span>
               </div>
               {/* "Delivery — Free" on a licence invites the question of what
                   is being delivered. There is no delivery leg at all here. */}
               {!exclusiveOnly && (
                 <div className="flex items-center justify-between text-as-ink/60">
                   <span>Delivery</span>
-                  <span>{deliveryFee > 0 ? money(deliveryFee) : 'Free'}</span>
+                  <span>{deliveryShown > 0 ? money(deliveryShown) : 'Free'}</span>
                 </div>
               )}
-              {vatAmount > 0 && (
-                <div className="flex items-center justify-between text-as-ink/60">
-                  <span>VAT ({Number(vat.percent)}%)</span>
-                  <span>{money(vatAmount)}</span>
-                </div>
-              )}
-              {discount > 0 && (
+              {discountShown > 0 && (
                 <div className="flex items-center justify-between font-medium text-as-red">
                   <span className="truncate">{applied?.label || 'Reward'}</span>
-                  <span>−{money(discount)}</span>
+                  <span>−{money(discountShown)}</span>
                 </div>
               )}
               {walletApplied > 0 && (
@@ -559,6 +574,13 @@ export default function CheckoutPage() {
                 <span className="text-as-ink/60">Total</span>
                 <span className="text-xl font-semibold text-as-ink">{money(grandTotal)}</span>
               </div>
+              {/* Already inside every figure above — stated, not added. */}
+              {vatAmount > 0 && (
+                <div className="flex items-center justify-between text-xs text-as-ink/45">
+                  <span>Includes VAT ({Number(vat.percent)}%)</span>
+                  <span>{money(vatAmount)}</span>
+                </div>
+              )}
             </div>
             {/* What the order earns, kept out of the money column above — it is
                 not a charge, and putting it in that stack reads like one. */}
@@ -586,7 +608,7 @@ export default function CheckoutPage() {
               {exclusiveOnly
                 ? 'Paid securely with Whish Pay · no VAT, no delivery charge'
                 : Number(delivery?.fee) > 0 && Number(delivery?.freeOver) > 0
-                  ? `Free delivery on orders over ${money(delivery.freeOver)} · 12 months warranty`
+                  ? `Free delivery on orders of ${money(withVat(delivery.freeOver, vat))} or more · 12 months warranty`
                   : '12 months warranty'}
             </p>
           </div>

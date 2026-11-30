@@ -18,10 +18,9 @@ import { openCart } from '@/store/uiSlice'
 import { trackViewItem } from '@/lib/analytics'
 import { useWallet, creditFor } from '@/lib/wallet'
 import { isCallForPrice, useCallForPrice, enquiryUrl } from '@/lib/callForPrice'
-import { vatNote } from '@/lib/orders'
+import { money, shownPrice, vatNote } from '@/lib/orders'
 import { useVat } from '@/lib/vat'
 
-const money = (n) => `$${Number(n || 0).toLocaleString()}`
 
 // Product detail: image gallery, name/brand/price (with sale), colour swatches,
 // quantity stepper, Add to Bag (opens the cart drawer), and description.
@@ -86,6 +85,10 @@ export default function ProductDetail({ product, whatsapp, breadcrumb = [] }) {
   const price = Number(product.price) || 0
   const oldPrice = product.oldPrice ? Number(product.oldPrice) : null
   const onSale = oldPrice && oldPrice > price
+  // What the page shows: VAT included (lib/orders.js shownPrice). `price` stays
+  // the API's figure without VAT — it is what goes into the bag, what the
+  // checkout totals from, and what AS Wallet credit is earned on.
+  const shown = (amount) => shownPrice(amount, product, vat)
 
   // Which products get looked at but not bought — the report that tells you
   // where the ad spend is going. Keyed on the id so it fires again when the
@@ -191,25 +194,25 @@ export default function ProductDetail({ product, whatsapp, breadcrumb = [] }) {
               {quoteOnly ? (
                 <span className="text-2xl font-semibold text-as-red">{cfp.label}</span>
               ) : (
-                <span className="text-2xl font-semibold text-as-ink">{money(price)}</span>
+                <span className="text-2xl font-semibold text-as-ink">{money(shown(price))}</span>
               )}
               {!quoteOnly && onSale && (
                 <>
-                  <span className="text-lg text-as-ink/40 line-through">{money(oldPrice)}</span>
+                  <span className="text-lg text-as-ink/40 line-through">{money(shown(oldPrice))}</span>
                   <span className="rounded-full bg-as-red/10 px-2 py-0.5 text-xs font-semibold text-as-red">
-                    Save {money(oldPrice - price)}
+                    Save {money(Math.round((shown(oldPrice) - shown(price)) * 100) / 100)}
                   </span>
                 </>
               )}
             </div>
             )}
 
-            {/* The price above is the goods alone. Skipped for a quote-only
-                product: there is no figure on screen to qualify — and for an
-                exclusive one, where the price IS the total and no VAT is ever
-                added to it. */}
+            {/* The price above includes VAT — Google checks that the price on
+                this page is the one the customer pays. Skipped for a quote-only
+                product (no figure on screen to qualify) and for an exclusive
+                one, which is never taxed. */}
             {!quoteOnly && !product.exclusive && vatNote(vat) && (
-              <p className="mt-1.5 text-sm font-medium text-as-red">{vatNote(vat)}</p>
+              <p className="mt-1.5 text-sm text-as-ink/55">{vatNote(vat)}</p>
             )}
 
             {/* No price, no wallet estimate — there is no figure to earn on.
@@ -333,8 +336,10 @@ export default function ProductDetail({ product, whatsapp, breadcrumb = [] }) {
                 is what makes that legible before the bag, not after. */}
             {!quoteOnly && bulk && qty > 1 && (
               <p className="mt-3 text-sm text-as-ink/60">
-                {formatQty(qty)} × {money(price)} ={' '}
-                <strong className="font-semibold text-as-ink">{money(price * qty)}</strong>
+                {formatQty(qty)} × {money(shown(price))} ={' '}
+                <strong className="font-semibold text-as-ink">
+                  {money(Math.round(shown(price) * qty * 100) / 100)}
+                </strong>
               </p>
             )}
 

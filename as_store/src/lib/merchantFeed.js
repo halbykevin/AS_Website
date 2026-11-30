@@ -103,9 +103,11 @@ const EMPTY_TALLY = () =>
  *
  * @param {object[]} products      as returned by the public /api/products
  * @param {Map} [categoriesById]   id -> { id, name, parentId }, for product_type
+ * @param {object} [opts.vat]      settings.vat — prices go out WITH VAT, as
+ *                                 Google requires for Lebanon (see salePricing)
  * @returns {{ xml: string, included: number, excluded: object, errors: number }}
  */
-export function buildMerchantFeed(products, categoriesById, { title, link, description } = {}) {
+export function buildMerchantFeed(products, categoriesById, { title, link, description, vat = null } = {}) {
   const list = Array.isArray(products) ? products : []
   const excluded = EMPTY_TALLY()
   let errors = 0
@@ -119,7 +121,7 @@ export function buildMerchantFeed(products, categoriesById, { title, link, descr
         for (const reason of reasons) excluded[reason] = (excluded[reason] || 0) + 1
         continue
       }
-      const offer = merchantOffer(product, categoriesById)
+      const offer = merchantOffer(product, categoriesById, vat)
       if (!offer) continue
       items.push(feedItem(offer))
       included += 1

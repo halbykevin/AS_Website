@@ -13,7 +13,7 @@
 // structured data, so the two can never disagree — Google requires the markup
 // to match what the page shows.
 
-import { money } from './orders'
+import { money, withVat } from './orders'
 import { RETURN_DAYS, RETURN_IS_FREE } from './returnPolicy'
 import { hoursSentence } from './hours'
 import { DELIVERY_ESTIMATE } from '@/components/ShippingReturns.jsx'
@@ -34,8 +34,11 @@ export function storeFaq(settings = {}, wallet = {}) {
   const contact = settings.contact || {}
   const address = clean(contact.address)
   const hours = hoursSentence(settings.hours)
-  const fee = Number(settings.delivery?.fee ?? 0)
-  const freeOver = Number(settings.delivery?.freeOver ?? 0)
+  // Stored without VAT, stated with it — like every price on the website
+  // (lib/orders.js shownPrice; ShippingReturns.jsx says why the threshold
+  // converts exactly).
+  const fee = withVat(settings.delivery?.fee ?? 0, settings.vat)
+  const freeOver = withVat(settings.delivery?.freeOver ?? 0, settings.vat)
   const vat = Number(settings.vat?.percent ?? 0)
   const wa = String(contact.whatsapp || '').replace(/\D/g, '')
   const cfp = settings.callForPrice || {}
@@ -72,12 +75,12 @@ export function storeFaq(settings = {}, wallet = {}) {
 
   // Mirrors ShippingReturns / deliveryFeeFor(): a fee of 0 = always free, a
   // threshold of 0 = the fee applies to every order, and the threshold is
-  // inclusive and measured on the items before delivery and VAT.
+  // inclusive and measured on the items before delivery.
   const deliveryCost =
     fee > 0
       ? freeOver > 0
         ? `Delivery is ${money(fee)} on orders under ${money(freeOver)}, and free on orders of ${money(freeOver)} ` +
-          `or more. The amount compared is the total of the items in your bag, before delivery${vat > 0 ? ' and VAT' : ''}.`
+          `or more. The amount compared is the total of the items in your bag${vat > 0 ? ' (VAT included)' : ''}, before delivery.`
         : `Delivery is ${money(fee)} on every order.`
       : 'Delivery is free on every order.'
 
@@ -109,8 +112,8 @@ export function storeFaq(settings = {}, wallet = {}) {
         q: 'Are prices in US dollars, and do they include VAT?',
         a: [
           vat > 0
-            ? `Prices are in US dollars (USD). VAT (${vat}%) is not included in the product price — it is added at ` +
-              'checkout and shown on its own line, together with the delivery charge.'
+            ? `Prices are in US dollars (USD), and every price on the site includes VAT (${vat}%). Nothing is ` +
+              'added at checkout except the delivery charge, shown on its own line before you place the order.'
             : 'Prices are in US dollars (USD), and no VAT is added at checkout.',
         ],
       },

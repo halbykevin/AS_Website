@@ -192,7 +192,11 @@ export function organizationJsonLd(settings = {}) {
 // the page's structured data with the offer submitted for it, and a
 // disagreement over price or availability is treated as a misrepresentation.
 // One derivation, two consumers.
-export function productJsonLd(product) {
+//
+// `vat` (settings.vat): the offer's price is stated WITH VAT, the figure the
+// page shows and the feed submits — Google requires the tax-inclusive price in
+// Lebanon and compares the three.
+export function productJsonLd(product, vat = null) {
   if (!product) return null
   const images = productImages(product)
   const gtin = productGtin(product)
@@ -212,7 +216,8 @@ export function productJsonLd(product) {
   // reads the offer-level one for product results. One builder, so a change to
   // the window or the cost lands in both.
   const returnPolicy = merchantReturnPolicyJsonLd(SITE_URL)
-  const pricing = salePricing(product)
+  const pricing = salePricing(product, vat)
+  const taxed = Number(vat?.percent) > 0 && !product.exclusive
   const offer = pricing
     ? {
         '@type': 'Offer',
@@ -223,6 +228,17 @@ export function productJsonLd(product) {
         // single `price` is the payable one, so it is the sale price when there
         // is one.
         price: (pricing.salePrice ?? pricing.price).toFixed(2),
+        // Said outright, so nothing has to infer it from the page's wording.
+        ...(taxed
+          ? {
+              priceSpecification: {
+                '@type': 'UnitPriceSpecification',
+                price: (pricing.salePrice ?? pricing.price).toFixed(2),
+                priceCurrency: CURRENCY,
+                valueAddedTaxIncluded: true,
+              },
+            }
+          : {}),
         availability: schemaAvailability(availabilityOf(product)),
         itemCondition: 'https://schema.org/NewCondition',
         seller,

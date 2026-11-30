@@ -403,8 +403,33 @@ needs nothing the web has.
   (pure, tested): the prompt, and what of a product leaves the route (`sourceUrl`,
   the supplier's page, never does). The assistant is told to stay on AS Store and
   decline anything else, never state stock, never price a `callForPrice` product,
-  and write "+ VAT" after a price — that last line only while
-  `settings.vat.percent` is above 0 (2026-11-27).
+  and state prices the way the asking client shows them: the website sends
+  `prices: 'incl-vat'` and gets VAT-inclusive figures; the app sends nothing and
+  keeps "+ VAT" (only while `settings.vat.percent` is above 0).
+
+## Website prices include VAT; the Merchant feed lives on the store API (store)
+
+Since 2026-11-30 (owner's call) **every price store.as.com.lb shows includes VAT**: cards, product
+page, bag, checkout, search, filters, the policy pages, FAQ, llms.txt, the product JSON-LD and the
+Google feed. Merchant Center requires the tax-inclusive price outside the US/Canada, and the
+account was suspended for *Misrepresentation* (from ~2026-11-10) while the site said "VAT added at
+checkout" and the feed sent the price before VAT.
+
+- **The money did not change.** Prices are stored and sent by the API without VAT, and
+  `POST /api/orders` still charges items + delivery + VAT on both. The website converts at display
+  time with `shownPrice`/`withVat` in [as_store/src/lib/orders.js](as_store/src/lib/orders.js),
+  which add the *same rounded* VAT the server does — a one-item order's shown price + shown
+  delivery equals the charge exactly (tested, `test/vat-display.test.js`). The checkout summary
+  derives its rows from the server's arithmetic so they add up to the total charged, and states
+  "Includes VAT" below it. Exclusive products are never taxed and show as they are.
+- Delivery ($5 → $5.55) and the free-delivery threshold ($100 before VAT = $111 with it) are
+  stated with VAT; `withoutVat` turns a shown price bound ("under $50") into the API's.
+- **The mobile app still shows "+ VAT"** — converting it is a separate OTA, not done.
+- **The feed is `https://store-api.as.com.lb/api/google-merchant.xml`**, built by the store API
+  from the storefront's own `lib/merchantFeed.js` (15-minute cache). It used to be a Vercel route,
+  which silently froze at ~1,066 items when the catalogue reached ~11k: the feed grew to ~15 MB,
+  past a Vercel Function's 4.5 MB response cap, so every rebuild failed and the last copy that
+  fitted kept being served. `store.as.com.lb/google-merchant.xml` now 308s to the API.
 - **Gemini sometimes hangs for 20–60 s** (seen 2026-11-27); `lib/ai.js` gives up at
   30 s with no retry.
 

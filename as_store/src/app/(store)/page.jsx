@@ -2,6 +2,7 @@ import HomeRow from '@/components/home/HomeRow.jsx'
 import ChristmasHero from '@/components/christmas/ChristmasHero.jsx'
 import { loadCategories, loadRowProducts } from '@/lib/catalog'
 import { loadSettings } from '@/lib/site'
+import { withoutVat } from '@/lib/orders'
 import { christmasOf, rowHref } from '@/lib/christmas'
 
 // How many categories get a row when the admin hasn't picked any yet. A fresh
@@ -54,8 +55,17 @@ export default async function HomePage() {
   const [lead, xmasProducts, ...rowProducts] = await Promise.all([
     homeNew.enabled === false ? Promise.resolve([]) : loadRowProducts(leadQuery),
     Promise.all(
+      // A row's range ("Gifts under $50") is in the money the site shows —
+      // with VAT — and the API filters on prices without it, so the bounds
+      // are converted on the way in. Its "See all" link (/shop?max=50) is
+      // already in shown money: the shop page filters with VAT.
       xmasRows.map((r) =>
-        loadRowProducts({ ...ask, category: r.category, minPrice: r.minPrice, maxPrice: r.maxPrice }),
+        loadRowProducts({
+          ...ask,
+          category: r.category,
+          minPrice: r.minPrice == null ? null : withoutVat(r.minPrice, settings?.vat),
+          maxPrice: r.maxPrice == null ? null : withoutVat(r.maxPrice, settings?.vat),
+        }),
       ),
     ),
     ...rowCats.map((c) => loadRowProducts({ ...ask, category: c.slug })),

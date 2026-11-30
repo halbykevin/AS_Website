@@ -276,6 +276,9 @@ export default function ChatWidget() {
           messages: next
             .filter((m) => m !== GREETING)
             .map(({ role, text }) => ({ role, text })),
+          // The website shows every price with VAT, so the assistant must
+          // quote them that way too (the app sends nothing: "+ VAT" there).
+          prices: "incl-vat",
         }),
       });
       const data = await res.json();

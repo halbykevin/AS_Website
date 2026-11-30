@@ -23,10 +23,9 @@ import {
   formatQty,
 } from "@/store/cartSlice";
 import { selectCartOpen, closeCart } from "@/store/uiSlice";
-import { vatNote } from "@/lib/orders";
+import { money, shownPrice, vatNote, withVat } from "@/lib/orders";
 import { useVat } from "@/lib/vat";
 
-const money = (n) => `$${Number(n || 0).toLocaleString()}`;
 const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8081";
 
 // Slide-over shopping bag. Opens from the nav's bag icon, lists items with
@@ -36,9 +35,14 @@ export default function CartDrawer({ whatsapp }) {
   const open = useSelector(selectCartOpen);
   const items = useSelector(selectCartItems);
   const total = useSelector(selectCartTotal);
-  // A bag of exclusive items is never taxed, so the "VAT added at checkout"
-  // line under the subtotal would be describing a charge that never comes.
+  // A bag of exclusive items is never taxed, so its prices are shown as they
+  // are and "Price includes VAT" would describe a tax that is never charged.
   const exclusiveOnly = useSelector(selectExclusiveOnly);
+  // Lines hold the API's price without VAT (the checkout totals from it); the
+  // website shows every price with VAT — see shownPrice in lib/orders.js.
+  const lineUnit = (i) => shownPrice(i.price, i, vat);
+  const lineTotal = (i) => Math.round(lineUnit(i) * i.qty * 100) / 100;
+  const shownTotal = exclusiveOnly ? total : withVat(total, vat);
   const dispatch = useDispatch();
   const router = useRouter();
   // Item whose + was clicked at the cap — shows the WhatsApp note under it.
@@ -182,7 +186,7 @@ export default function CartDrawer({ whatsapp }) {
                             </button>
                           </div>
                           <p className="mt-0.5 text-sm text-as-ink/50">
-                            {money(i.price)}
+                            {money(lineUnit(i))}
                           </p>
                           <div className="mt-2 flex items-center gap-3">
                             {/* A line bought by the hundred gets the same
@@ -237,7 +241,7 @@ export default function CartDrawer({ whatsapp }) {
                             </div>
                             )}
                             <span className="ml-auto font-medium text-as-ink">
-                              {money(Number(i.price) * i.qty)}
+                              {money(lineTotal(i))}
                             </span>
                           </div>
                           {maxHitId === i.id && (
@@ -258,14 +262,14 @@ export default function CartDrawer({ whatsapp }) {
                     <div className="flex items-center justify-between text-base">
                       <span className="text-as-ink/60">Subtotal</span>
                       <span className="text-lg font-semibold text-as-ink">
-                        {money(total)}
+                        {money(shownTotal)}
                       </span>
                     </div>
-                    {/* Delivery and VAT are priced on the checkout page, once
-                        there is an address to price them against — unless the
-                        bag is exclusive, where neither is ever charged. */}
+                    {/* The subtotal includes VAT; delivery is priced on the
+                        checkout page — unless the bag is exclusive, where
+                        neither is ever charged. */}
                     {!exclusiveOnly && vatNote(vat) && (
-                      <p className="mt-0.5 text-xs font-medium text-as-red">
+                      <p className="mt-0.5 text-xs text-as-ink/55">
                         {vatNote(vat)}
                       </p>
                     )}

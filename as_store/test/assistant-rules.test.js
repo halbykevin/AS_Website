@@ -40,3 +40,15 @@ test('the model sees call-for-price, never the supplier link', () => {
   assert.equal(brief({ slug: 'm', name: 'M', price: '20' }).price, 20)
   assert.equal(brief({ slug: 'm', name: 'M', price: 20 }).callForPrice, undefined)
 })
+
+test('on the website (prices include VAT) the model is told so and handed those prices', () => {
+  const p = systemPrompt({ categories: cats, vatPercent: 11, pricesIncludeVat: true })
+  assert.match(p, /already include 11% VAT/)
+  assert.doesNotMatch(p, /"\+ VAT"/)
+  const b = brief({ slug: 'l', name: 'Laptop', price: 748, oldPrice: 900 }, { percent: 11 })
+  assert.equal(b.price, 830.28)
+  assert.equal(b.oldPrice, 999)
+  // Exclusive products are never taxed; price-hidden ones still carry no price.
+  assert.equal(brief({ slug: 'r', name: 'RaiOne', price: 1, exclusive: true }, { percent: 11 }).price, 1)
+  assert.equal(brief({ slug: 'i', name: 'iPad', price: null, callForPrice: true }, { percent: 11 }).price, null)
+})

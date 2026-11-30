@@ -84,22 +84,6 @@ export async function loadRowProducts({ category = '', featured = false, sort = 
   }
 }
 
-// Every visible product *with its full gallery* — what the Google Merchant feed
-// reads (app/google-merchant.xml). Separate from loadAllProducts() rather than a
-// flag on it because the two want different things: the storefront grids need
-// one photo per product and are fetched constantly, while the feed wants every
-// photo and is fetched hourly. Its own URL means its own cache entry, still
-// under the shared 'store' tag, so an admin save purges both together.
-export async function loadProductsWithGallery() {
-  try {
-    const res = await fetch(`${API}/api/products?images=all`, STORE_CACHE)
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return await res.json()
-  } catch {
-    return []
-  }
-}
-
 // Search products by name (server-side, no cache).
 export async function searchProducts(q) {
   const term = (q || '').trim()

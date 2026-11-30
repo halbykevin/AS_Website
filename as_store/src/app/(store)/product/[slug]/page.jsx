@@ -89,7 +89,7 @@ export default async function ProductPage({ params }) {
           product is deliberately out of the Merchant feed, so handing Google an
           Offer for it would be feeding the one channel it was kept out of. */}
       {product.visible !== false && (
-        <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(productJsonLd(product))} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(productJsonLd(product, settings?.vat))} />
       )}
       {breadcrumb && (
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(breadcrumb)} />

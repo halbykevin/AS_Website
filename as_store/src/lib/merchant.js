@@ -14,6 +14,7 @@
 // under `node --test` alike.
 
 import { SITE_URL, CURRENCY, metaDescription } from './seo.js'
+import { shownPrice } from './orders.js'
 
 // Merchant's `condition` vocabulary. The catalogue is new retail stock only —
 // there is no second-hand or refurbished line and no column that could say
@@ -123,13 +124,22 @@ export const formatPrice = (amount, currency = CURRENCY) =>
  * `sale_price` = the discounted one. Only a real markdown qualifies — an
  * oldPrice that is equal to or below the current price is not a sale, and
  * submitting one would advertise a discount that does not exist.
+ *
+ * `vat` (settings.vat) turns both figures into the price WITH VAT, which is
+ * what Google requires for Lebanon — everywhere but the US and Canada the
+ * feed, the page and the checkout must all state the tax-inclusive price, and
+ * submitting the price before VAT is what had the account suspended for
+ * misrepresentation in November 2026. It is the same shownPrice() the
+ * storefront renders with, so the feed and the page cannot disagree. Callers
+ * that speak to Google (the feed, the product JSON-LD) must pass it.
  */
-export function salePricing(product) {
-  const price = sellingPrice(product)
-  if (price == null) return null
+export function salePricing(product, vat = null) {
+  const raw = sellingPrice(product)
+  if (raw == null) return null
+  const shown = (n) => (vat ? shownPrice(n, product, vat) : n)
   const old = Number(product?.oldPrice)
-  const onSale = Number.isFinite(old) && old > price
-  return onSale ? { price: old, salePrice: price } : { price, salePrice: null }
+  const onSale = Number.isFinite(old) && old > raw
+  return onSale ? { price: shown(old), salePrice: shown(raw) } : { price: shown(raw), salePrice: null }
 }
 
 /* -- URLs ----------------------------------------------------------------- */
@@ -277,10 +287,11 @@ export function merchantEligible(product) {
  *
  * `categoriesById` is optional — a Map of id -> { id, name, parentId } used to
  * build `product_type`. Without it the product's own category name is used.
+ * `vat` (settings.vat) makes the prices VAT-inclusive — see salePricing().
  */
-export function merchantOffer(product, categoriesById) {
+export function merchantOffer(product, categoriesById, vat = null) {
   if (!merchantEligible(product).eligible) return null
-  const pricing = salePricing(product)
+  const pricing = salePricing(product, vat)
   const images = productImages(product)
   return {
     id: merchantId(product),

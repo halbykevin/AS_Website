@@ -3,6 +3,7 @@ import ProductTile from '@/components/ProductTile.jsx'
 import ProductFilters from '@/components/ProductFilters.jsx'
 import Pagination from '@/components/Pagination.jsx'
 import { loadAllProducts } from '@/lib/catalog'
+import { loadSettings } from '@/lib/site'
 import {
   categoryFacets,
   brandFacets,
@@ -25,12 +26,15 @@ export const metadata = {
 // page, plus a category facet since the list spans everything.
 export default async function ShopPage({ searchParams }) {
   searchParams = await searchParams
-  const all = await loadAllProducts()
+  const [all, settings] = await Promise.all([loadAllProducts(), loadSettings()])
+  // Price ranges are in the money the page shows: with VAT.
+  const vat = settings?.vat
 
   const categories = categoryFacets(all)
   const brands = brandFacets(all)
-  const bounds = priceBounds(all)
+  const bounds = priceBounds(all, vat)
   const filtered = applyFilters(all, {
+    vat,
     cat: searchParams.cat || '',
     brand: searchParams.brand || '',
     min: searchParams.min ? Number(searchParams.min) : null,

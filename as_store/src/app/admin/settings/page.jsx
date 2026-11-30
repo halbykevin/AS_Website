@@ -700,12 +700,15 @@ function VatSection({ value, delivery, onChange }) {
     <Section
       title="VAT"
       badge={on ? <Badge tone="green">{percent}%</Badge> : <Badge tone="gray">Off</Badge>}
-      summary={on ? `${percent}% added at checkout.` : 'No VAT is added at checkout.'}
+      summary={on ? `${percent}% — website prices include it.` : 'No VAT is charged.'}
     >
       <p className="text-sm text-admin-text/50">
-        Added on top of the items and the delivery charge at checkout, and shown to the customer as
-        its own line. The rate is saved onto each order as it is placed, so changing it never alters
-        an order a customer already paid. Set it to 0 to switch VAT off entirely.
+        Product prices are entered here without VAT; the website shows every price with it (Google
+        Merchant Center requires that in Lebanon), and the checkout states how much of the total is
+        VAT. It is charged on the items and the delivery. The mobile app still shows prices before
+        VAT with &ldquo;+&nbsp;VAT&rdquo;. The rate is saved onto each order as it is placed, so
+        changing it never alters an order a customer already paid. Set it to 0 to switch VAT off
+        entirely.
       </p>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field label="VAT rate (%)" hint="0 = no VAT. Lebanon's standard rate is 11.">

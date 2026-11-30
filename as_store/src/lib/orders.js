@@ -53,27 +53,69 @@ export function vatAmountFor(base, vat) {
   return Math.round((Number(base) || 0) * (Math.min(percent, 100) / 100) * 100) / 100
 }
 
-// What a price outside the checkout has to say for itself: the figures on a
-// product page, a card or in the bag are the goods alone, and VAT lands on the
-// order once there is a delivery address to tax it against.
+// --- prices as the website shows them: VAT included ------------------------
 //
-// Both are empty at 0% on purpose — a warning about a tax nobody is charged is
-// noise, and tying the wording to the rate means switching VAT off in Settings
-// retires it everywhere instead of leaving a lie on every price. Mirrored in
-// the app by mobile/src/lib/delivery.js; the two must read the same, since a
-// customer who priced something in the app checks out on the web.
-export const VAT_NOTE = 'VAT added at checkout'
+// The API, the database and the order engine all keep prices WITHOUT VAT, and
+// the server adds VAT to the order (vatAmountFor above). The website shows
+// every price WITH it (owner's call, 2026-11-30), because Google Merchant
+// Center requires that outside the US and Canada: the price in the feed, on the
+// product page and at checkout must be the one the customer pays, and a price
+// that grew by 11% at checkout is what got the account blocked for
+// "Misrepresentation". So the conversion happens at display time, here, and
+// nothing that charges money changes.
+//
+// `withVat` adds the SAME rounded VAT the server adds (vatAmountFor), so a
+// product priced $748 shows $830.28 and a one-item checkout charges $830.28 —
+// not a figure rounded a different way that is a cent out. The delivery fee is
+// taxed too (the server's VAT base is items + delivery), so it is shown with
+// VAT as well.
+//
+// The mobile app still shows "+ VAT" (mobile/src/lib/delivery.js); until it
+// follows, the two deliberately read differently.
 
-// The compact form, for a product card. A whole sentence under every tile in a
-// grid is noise, and beside the price it also costs no extra line — which is
-// what keeps the app's fixed-height card (and its getItemLayout) intact.
-export const VAT_TAG = '+ VAT'
+const vatPercentOf = (vat) => {
+  const p = Number(vat?.percent ?? 0)
+  return Number.isFinite(p) && p > 0 ? Math.min(p, 100) : 0
+}
 
-const charged = (vat) => Number(vat?.percent ?? 0) > 0
+const charged = (vat) => vatPercentOf(vat) > 0
+
+/** An amount without VAT -> the same amount with VAT, as the server rounds it. */
+export function withVat(amount, vat) {
+  const n = Number(amount)
+  if (!Number.isFinite(n)) return 0
+  return Math.round((n + vatAmountFor(n, vat)) * 100) / 100
+}
+
+/**
+ * The price of a product (or a bag line) as shown on the website. An exclusive
+ * product is never taxed (db/exclusive.sql), so its price is already the total.
+ */
+export const shownPrice = (amount, product, vat) =>
+  product?.exclusive ? Number(amount) || 0 : withVat(amount, vat)
+
+/**
+ * The other direction, for price BOUNDS only: "under $50" on the website means
+ * $50 with VAT, but the API filters on prices without it. Never use this to
+ * work out what someone pays — that is always the server's withVat side.
+ */
+export function withoutVat(amount, vat) {
+  const n = Number(amount)
+  const p = vatPercentOf(vat)
+  if (!Number.isFinite(n) || !p) return n
+  // Unrounded on purpose: rounding $50 / 1.11 up to 45.05 would let a product
+  // that shows as $50.01 into "under $50".
+  return n / (1 + p / 100)
+}
+
+// What a price says for itself on the product page and in the bag. Empty at 0%
+// on purpose — a note about a tax nobody is charged is noise, and tying the
+// wording to the rate means switching VAT off in Settings retires it
+// everywhere. The product card says nothing: its price already includes VAT,
+// and a qualifier under every tile of a grid is noise.
+export const VAT_NOTE = 'Price includes VAT'
 
 export const vatNote = (vat) => (charged(vat) ? VAT_NOTE : '')
-
-export const vatTag = (vat) => (charged(vat) ? VAT_TAG : '')
 
 // What an order actually costs. Handles both a placed order (deliveryFee /
 // vatAmount on the record) and pre-checkout figures.

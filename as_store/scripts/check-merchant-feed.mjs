@@ -31,7 +31,7 @@ const num = (n) => String(n).padStart(6)
 /* -- Source A: build from the catalogue ----------------------------------- */
 
 async function fromApi() {
-  const [products, categories] = await Promise.all([
+  const [products, categories, settings] = await Promise.all([
     fetch(`${API}/api/products`).then((r) => {
       if (!r.ok) throw new Error(`GET /api/products -> HTTP ${r.status}`)
       return r.json()
@@ -39,12 +39,17 @@ async function fromApi() {
     fetch(`${API}/api/categories`)
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => []),
+    // The VAT rate: the feed states prices WITH VAT, as the served one does.
+    fetch(`${API}/api/settings`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null),
   ])
   const byId = new Map(
     categories.map((c) => [c.id, { id: c.id, name: c.name, parentId: c.parentId ?? null }]),
   )
-  const built = buildMerchantFeed(products, byId)
-  return { products, byId, built, source: `${API}/api/products` }
+  const vat = settings?.vat || null
+  const built = buildMerchantFeed(products, byId, { vat })
+  return { products, byId, vat, built, source: `${API}/api/products` }
 }
 
 /* -- Source B: a served feed ---------------------------------------------- */
@@ -277,7 +282,7 @@ if (FEED_URL) {
   total = result.products.length
   excluded = result.built.excluded
   offers = result.products
-    .map((p) => merchantOffer(p, result.byId))
+    .map((p) => merchantOffer(p, result.byId, result.vat))
     .filter(Boolean)
   xml = result.built.xml
 }

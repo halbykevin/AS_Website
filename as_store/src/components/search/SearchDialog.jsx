@@ -19,11 +19,11 @@ import {
   removeRecent,
 } from '@/lib/search'
 import { useCallForPrice } from '@/lib/callForPrice'
+import { money, shownPrice } from '@/lib/orders'
+import { useVat } from '@/lib/vat'
 
 const DEBOUNCE_MS = 180
 const optionId = (i) => `as-search-option-${i}`
-
-const money = (n) => `$${(Number(n) || 0).toLocaleString()}`
 
 /* ---- Rows -------------------------------------------------------------- */
 
@@ -44,8 +44,10 @@ function Thumb({ src, icon = 'box', className = '' }) {
 
 function ProductRow({ product, query }) {
   const cfp = useCallForPrice()
-  const price = Number(product.price) || 0
-  const oldPrice = product.oldPrice ? Number(product.oldPrice) : null
+  // VAT included, like every price on the website (lib/orders.js).
+  const vat = useVat()
+  const price = shownPrice(Number(product.price) || 0, product, vat)
+  const oldPrice = product.oldPrice ? shownPrice(product.oldPrice, product, vat) : null
   const onSale = Boolean(oldPrice) && oldPrice > price
   const meta = [product.brand, product.category].filter(Boolean).join(' · ')
   return (

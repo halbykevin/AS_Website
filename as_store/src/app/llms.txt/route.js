@@ -13,7 +13,7 @@
 import { SITE_NAME, SITE_TAGLINE, SITE_URL, COMPANY_URL } from '@/lib/seo'
 import { loadSettings } from '@/lib/site'
 import { loadBrands, loadCategories } from '@/lib/catalog'
-import { money } from '@/lib/orders'
+import { money, withVat } from '@/lib/orders'
 import { RETURN_DAYS, RETURN_IS_FREE } from '@/lib/returnPolicy'
 import { DELIVERY_ESTIMATE } from '@/components/ShippingReturns.jsx'
 import { hoursSentence } from '@/lib/hours'
@@ -43,8 +43,9 @@ function distinctBrands(brands) {
 export async function GET() {
   const [settings, categories, brands] = await Promise.all([loadSettings(), loadCategories(), loadBrands()])
   const contact = settings.contact || {}
-  const fee = Number(settings.delivery?.fee ?? 0)
-  const freeOver = Number(settings.delivery?.freeOver ?? 0)
+  // Stored without VAT, stated with it — like every price on the website.
+  const fee = withVat(settings.delivery?.fee ?? 0, settings.vat)
+  const freeOver = withVat(settings.delivery?.freeOver ?? 0, settings.vat)
   const vat = Number(settings.vat?.percent ?? 0)
   const address = clean(contact.address)
   const wa = String(contact.whatsapp || '').replace(/\D/g, '')
@@ -64,12 +65,12 @@ export async function GET() {
 
   // Mirrors ShippingReturns / deliveryFeeFor(): a fee of 0 = always free, a
   // threshold of 0 = the fee applies to every order, and the threshold is
-  // inclusive and measured on the items before delivery and VAT.
+  // inclusive and measured on the items before delivery.
   const delivery =
     fee > 0
       ? freeOver > 0
         ? `${money(fee)} on orders under ${money(freeOver)}; free on orders of ${money(freeOver)} or more ` +
-          `(measured on the items, before delivery${vat > 0 ? ' and VAT' : ''})`
+          `(measured on the items${vat > 0 ? ', VAT included,' : ''} before delivery)`
         : `${money(fee)} on every order`
       : 'free on every order'
 
@@ -85,7 +86,7 @@ export async function GET() {
   out.push(`- **Delivery:** anywhere in Lebanon, estimated ${DELIVERY_ESTIMATE} from order confirmation.`)
   out.push(`- **Delivery cost:** ${delivery}.`)
   if (vat > 0) {
-    out.push(`- **VAT:** ${vat}%, not included in product prices — added at checkout on its own line.`)
+    out.push(`- **VAT:** ${vat}%, included in every price on the site; only delivery is added at checkout.`)
   }
   out.push('- **Payment:** cash on delivery, or online by card through Whish Pay.')
   out.push(

@@ -42,8 +42,8 @@ export default async function StoreLayout({ children }) {
           grids, the rails and the nav's search dialog — so their copy is
           provided once around the whole tree rather than drilled to each. */}
       <CallForPriceProvider config={callForPriceConfig(settings)}>
-      {/* Same reasoning as above, for the other thing a price has to say: the
-          rate decides whether a "+ VAT" marker appears beside it. */}
+      {/* Same reasoning as above, for the VAT rate: every price the website
+          shows includes VAT (lib/orders.js shownPrice), so every tile needs it. */}
       <VatProvider vat={settings?.vat}>
       <div className="flex min-h-screen flex-col overflow-x-clip">
         <Nav settings={settings} categories={categories} />

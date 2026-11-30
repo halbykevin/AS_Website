@@ -1,4 +1,4 @@
-import { money } from '@/lib/orders'
+import { money, withVat } from '@/lib/orders'
 
 // Bespoke Terms & Conditions page rendered at /pages/terms. Kept in code like
 // the Privacy Policy and Shipping & Returns pages, because Google Merchant
@@ -22,7 +22,7 @@ import { money } from '@/lib/orders'
 // /pages/shipping and the MerchantReturnPolicy structured data all read.
 import { RETURN_DAYS } from '@/lib/returnPolicy'
 
-const UPDATED = 'August 26, 2026'
+const UPDATED = 'November 30, 2026'
 
 const DELIVERY_ESTIMATE = '2–5 days'
 
@@ -45,11 +45,16 @@ function Section({ n, title, children }) {
 
 export default function TermsConditions({ settings }) {
   const contact = settings?.contact || {}
-  const fee = Number(settings?.delivery?.fee ?? 0)
-  const freeOver = Number(settings?.delivery?.freeOver ?? 0)
-  const vatPercent = Number(settings?.vat?.percent ?? 0)
-  const chargesDelivery = Number.isFinite(fee) && fee > 0
-  const hasThreshold = chargesDelivery && freeOver > 0
+  const vat = settings?.vat
+  const vatPercent = Number(vat?.percent ?? 0)
+  // Stored without VAT, stated with it — like every price on the website
+  // (see ShippingReturns.jsx for why the threshold converts exactly).
+  const feeRaw = Number(settings?.delivery?.fee ?? 0)
+  const freeOverRaw = Number(settings?.delivery?.freeOver ?? 0)
+  const fee = withVat(feeRaw, vat)
+  const freeOver = withVat(freeOverRaw, vat)
+  const chargesDelivery = Number.isFinite(feeRaw) && feeRaw > 0
+  const hasThreshold = chargesDelivery && freeOverRaw > 0
 
   return (
     <article className="bg-white pb-24 pt-28 sm:pt-32">
@@ -107,13 +112,14 @@ export default function TermsConditions({ settings }) {
           <Section n={4} title="VAT">
             <p>
               <strong className="font-semibold text-as-ink">
-                Product prices shown on the site do not include VAT.
-              </strong>
+                Every price shown on the site includes VAT at {vatPercent}%
+              </strong>{' '}
+              — product prices, the delivery charge, and the totals in your bag and at checkout.
             </p>
             <p>
-              VAT at <strong className="font-semibold text-as-ink">{vatPercent}%</strong> is calculated at
-              checkout and shown as a separate line in the order summary, alongside the delivery
-              charge, before you place the order. The total you confirm is the total you pay.
+              Nothing is added to a product&apos;s price at checkout except delivery, shown on its own
+              line before you place the order. The order summary also states how much of the total is
+              VAT. The total you confirm is the total you pay.
             </p>
           </Section>
         )}

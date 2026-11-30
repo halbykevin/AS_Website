@@ -31,14 +31,13 @@ export async function POST(req) {
   }
   revalidateTag('store')
   revalidatePath('/', 'layout')
-  // The Merchant feed and the sitemap are route handlers, not pages, so the
-  // 'layout' sweep above does not reach them. Google reads a stale price as a
-  // mismatch against the product page, so purge them by name.
-  revalidatePath('/google-merchant.xml')
+  // The sitemap is a route handler, not a page, so the 'layout' sweep above
+  // does not reach it — purge it by name. (The Merchant feed is built by the
+  // store API now, on a 15-minute cache of its own.)
   revalidatePath('/sitemap.xml')
   return NextResponse.json({
     revalidated: true,
-    scope: ['tag:store', 'path:/ (layout)', 'path:/google-merchant.xml', 'path:/sitemap.xml'],
+    scope: ['tag:store', 'path:/ (layout)', 'path:/sitemap.xml'],
     now: Date.now(),
   })
 }

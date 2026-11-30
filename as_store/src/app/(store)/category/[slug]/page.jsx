@@ -6,6 +6,7 @@ import ProductFilters from '@/components/ProductFilters.jsx'
 import Breadcrumbs from '@/components/Breadcrumbs.jsx'
 import Pagination from '@/components/Pagination.jsx'
 import { loadCategories, loadCategoryProducts } from '@/lib/catalog'
+import { loadSettings } from '@/lib/site'
 import { brandFacets, priceBounds, applyFilters, sortProducts, paginate, gridClass, tileLayout } from '@/lib/catalogFilters'
 import { childrenOf, categoryTrail } from '@/lib/categoryTree'
 import { metaDescription, breadcrumbJsonLd, jsonLdScript } from '@/lib/seo'
@@ -44,7 +45,9 @@ export default async function CategoryPage({ params, searchParams }) {
   params = await params
   searchParams = await searchParams
   const { slug } = params
-  const [cats, all] = await Promise.all([loadCategories(), loadCategoryProducts(slug)])
+  const [cats, all, settings] = await Promise.all([loadCategories(), loadCategoryProducts(slug), loadSettings()])
+  // Price ranges are in the money the page shows: with VAT.
+  const vat = settings?.vat
   const category = cats.find((c) => c.slug === slug)
 
   // 404 only when we have a live catalog and the slug genuinely isn't in it.
@@ -60,8 +63,9 @@ export default async function CategoryPage({ params, searchParams }) {
 
   // Facets come from the full category set; filtering/sorting from the URL.
   const brands = brandFacets(all)
-  const bounds = priceBounds(all)
+  const bounds = priceBounds(all, vat)
   const filtered = applyFilters(all, {
+    vat,
     brand: searchParams.brand || '',
     min: searchParams.min ? Number(searchParams.min) : null,
     max: searchParams.max ? Number(searchParams.max) : null,

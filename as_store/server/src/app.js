@@ -2925,6 +2925,90 @@ app.get(
   }),
 );
 
+// ---- Google Merchant Center feed ----
+// https://store-api.as.com.lb/api/google-merchant.xml — the URL Merchant Center
+// fetches. It used to be served by the storefront on Vercel
+// (store.as.com.lb/google-merchant.xml, which now redirects here), and that
+// broke the day the catalogue went from ~1,400 to ~11,000 products: the feed
+// grew to ~15 MB, a Vercel Function may answer with at most 4.5 MB, every
+// hourly rebuild failed, and Vercel kept serving the last copy that fitted —
+// so Google never saw the new products and kept stale prices for the old
+// ones. Nothing here has a size limit, and the database is in the next room.
+//
+// The XML itself is still built by the storefront's own code
+// (src/lib/merchantFeed.js, via merchant.js), imported from the same clone —
+// the store API always runs inside it (see CLAUDE.md, deploy) — so the feed
+// and the product pages' JSON-LD keep ONE derivation of price, availability
+// and identifiers. Google compares them and calls a mismatch misrepresentation.
+//
+// Prices go out WITH VAT (settings.vat_percent): Google requires the
+// tax-inclusive price for Lebanon, and the website shows it.
+const MERCHANT_FEED_TTL_MS = 15 * 60 * 1000;
+let merchantFeed = null; // { xml, builtAt, included }
+let merchantFeedBuild = null; // the in-flight build, shared by concurrent requests
+
+async function buildGoogleMerchantFeed() {
+  const { buildMerchantFeed } = await import("../../src/lib/merchantFeed.js");
+  const [products, categories, settings] = await Promise.all([
+    query(
+      `${LIST_SELECT_GALLERY} WHERE p.visible = true ORDER BY p.call_for_price, p.sort, p.id`,
+    ),
+    query(`SELECT * FROM categories WHERE visible = true ORDER BY sort, id`),
+    query(`SELECT vat_percent FROM settings WHERE id = 1`),
+  ]);
+  const list = products.rows.map((r) => productJson(r, false));
+  // An empty catalogue is never a real answer (the store sells thousands of
+  // products), and submitting an empty feed would delist every offer in the
+  // account. Refuse, so Google keeps its last good copy.
+  if (!list.length) throw new Error("no visible products");
+  const byId = new Map(
+    categories.rows.map((r) => {
+      const c = categoryJson(r);
+      return [c.id, { id: c.id, name: c.name, parentId: c.parentId ?? null }];
+    }),
+  );
+  const { xml, included, excluded, errors } = buildMerchantFeed(list, byId, {
+    title: "AS Store — product feed",
+    link: "https://store.as.com.lb",
+    description: "Products available to order from AS Store, delivered across Lebanon.",
+    vat: { percent: Number(settings.rows[0]?.vat_percent ?? 0) },
+  });
+  console.log(
+    `[merchant-feed] built: ${included} offers, ${errors} errors, excluded ${JSON.stringify(excluded)}`,
+  );
+  return { xml, builtAt: Date.now(), included };
+}
+
+app.get(
+  "/api/google-merchant.xml",
+  ah(async (req, res) => {
+    const fresh = merchantFeed && Date.now() - merchantFeed.builtAt < MERCHANT_FEED_TTL_MS;
+    if (!fresh) {
+      merchantFeedBuild ||= buildGoogleMerchantFeed().finally(() => {
+        merchantFeedBuild = null;
+      });
+      try {
+        merchantFeed = await merchantFeedBuild;
+      } catch (e) {
+        console.error("[merchant-feed]", e);
+        // A stale feed beats none: it is at most one TTL behind.
+        if (!merchantFeed) {
+          return res
+            .status(503)
+            .type("text/plain")
+            .set("Cache-Control", "no-store")
+            .send("Product feed unavailable");
+        }
+      }
+    }
+    res
+      .type("application/xml; charset=utf-8")
+      .set("Cache-Control", "public, max-age=900")
+      .set("Last-Modified", new Date(merchantFeed.builtAt).toUTCString())
+      .send(merchantFeed.xml);
+  }),
+);
+
 // Autocomplete for the storefront search dialog: the top-ranked products plus
 // the categories and brands whose names match, in one round-trip so the
 // dropdown never has to fan out three requests per keystroke.

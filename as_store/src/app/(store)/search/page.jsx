@@ -6,6 +6,7 @@ import SearchBox from '@/components/SearchBox.jsx'
 import Pagination from '@/components/Pagination.jsx'
 import Icon from '@/components/Icon.jsx'
 import { loadCategories, searchProducts } from '@/lib/catalog'
+import { loadSettings } from '@/lib/site'
 import { brandFacets, priceBounds, applyFilters, sortProducts, paginate, gridClass, tileLayout } from '@/lib/catalogFilters'
 
 export const metadata = { title: 'Search — AS Store' }
@@ -32,12 +33,19 @@ function CategoryChips({ categories }) {
 export default async function SearchPage({ searchParams }) {
   searchParams = await searchParams
   const q = (searchParams.q || '').trim()
-  const [all, categories] = await Promise.all([q ? searchProducts(q) : [], loadCategories()])
+  const [all, categories, settings] = await Promise.all([
+    q ? searchProducts(q) : [],
+    loadCategories(),
+    loadSettings(),
+  ])
   const topCategories = categories.filter((c) => !c.parentId).slice(0, 8)
+  // Price ranges are in the money the page shows: with VAT.
+  const vat = settings?.vat
 
   const brands = brandFacets(all)
-  const bounds = priceBounds(all)
+  const bounds = priceBounds(all, vat)
   const filtered = applyFilters(all, {
+    vat,
     brand: searchParams.brand || '',
     min: searchParams.min ? Number(searchParams.min) : null,
     max: searchParams.max ? Number(searchParams.max) : null,

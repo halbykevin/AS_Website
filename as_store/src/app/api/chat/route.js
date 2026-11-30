@@ -18,6 +18,7 @@ import { askModel, aiConfigured, AiError } from '@/lib/ai'
 import { searchCatalog, loadProduct, loadPage, loadCategories } from '@/lib/catalog'
 import { loadSettings } from '@/lib/site'
 import { systemPrompt, publicProduct, brief } from '@/lib/assistantRules'
+import { withoutVat } from '@/lib/orders'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -102,18 +103,25 @@ const TOOLS = [
 // search is what the customer asked about); looking up one product ADDS it.
 // Deriving the cards from the tool results — rather than parsing them out of the
 // model's prose — means the displayed prices are always the ones we looked up.
-async function runTool(name, args, cards) {
+//
+// `vat` is set when the client shows prices with VAT (the website): the model
+// then reads and asks in that money — its "under $500" is converted to the
+// API's prices without VAT, and the figures it is handed include VAT. The
+// cards stay the API's rows either way; each client's own tile prices them.
+async function runTool(name, args, cards, vat = null) {
   if (name === 'search_products') {
+    const bound = (v) =>
+      v == null || !Number.isFinite(Number(v)) ? v : vat ? withoutVat(Number(v), vat) : v
     const rows = await searchCatalog({
       query: args.query,
       category: args.category,
-      minPrice: args.minPrice,
-      maxPrice: args.maxPrice,
+      minPrice: bound(args.minPrice),
+      maxPrice: bound(args.maxPrice),
       limit: 8,
     })
     cards.length = 0
     cards.push(...rows)
-    return { count: rows.length, products: rows.map(brief) }
+    return { count: rows.length, products: rows.map((p) => brief(p, vat)) }
   }
 
   if (name === 'get_product') {
@@ -122,7 +130,7 @@ async function runTool(name, args, cards) {
     if (!cards.some((c) => c.slug === p.slug)) cards.push(p)
     return {
       found: true,
-      ...brief(p),
+      ...brief(p, vat),
       description: (p.description || '').slice(0, 2000),
       // 60% of the catalog has no spec table; say so explicitly rather than
       // letting an empty array read as "no features".
@@ -173,8 +181,13 @@ export async function POST(req) {
   if (!history.length) return NextResponse.json({ error: 'Say something first.' }, { status: 400 })
 
   const [categories, settings] = await Promise.all([loadCategories(), loadSettings()])
-  // The VAT rate decides whether prices are said with "+ VAT" (see systemPrompt).
-  const system = systemPrompt({ categories, vatPercent: Number(settings?.vat?.percent) || 0 })
+  // The VAT rate decides whether prices are said with "+ VAT" (see systemPrompt)
+  // — unless the client shows prices WITH VAT. The website asks for that
+  // (`prices: 'incl-vat'`); the app sends nothing and keeps "+ VAT".
+  const vatPercent = Number(settings?.vat?.percent) || 0
+  const inclVat = incoming?.prices === 'incl-vat' && vatPercent > 0
+  const toolVat = inclVat ? settings.vat : null
+  const system = systemPrompt({ categories, vatPercent, pricesIncludeVat: inclVat })
   const cards = [] // the products the widget will render, from tool results
   const messages = [...history]
 
@@ -193,7 +206,7 @@ export async function POST(req) {
 
       messages.push({ role: 'model', toolCalls })
       for (const call of toolCalls) {
-        const result = await runTool(call.name, call.args, cards)
+        const result = await runTool(call.name, call.args, cards, toolVat)
         messages.push({ role: 'tool', name: call.name, response: result })
       }
     }

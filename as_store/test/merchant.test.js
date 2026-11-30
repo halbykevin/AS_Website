@@ -523,3 +523,43 @@ test('a feed item never emits an empty element', () => {
   assert.ok(!xml.includes('<g:brand>'))
   assert.ok(!xml.includes('<g:product_type>'))
 })
+
+/* -- VAT: Google is shown the price the customer pays ---------------------- */
+//
+// Outside the US and Canada, Merchant Center requires the price WITH VAT, on
+// the page, in the feed and at checkout alike. The account was suspended for
+// misrepresentation (Nov 2026) while all three stated it before VAT and the
+// checkout added 11% on top.
+
+const VAT = { percent: 11 }
+
+test('with a VAT rate, the feed states the VAT-inclusive price', () => {
+  const { xml } = buildMerchantFeed([product({ price: 748 })], categories, { vat: VAT })
+  assert.equal(fieldIn(itemsIn(xml)[0], 'g:price'), '830.28 USD')
+})
+
+test('a sale keeps both figures VAT-inclusive', () => {
+  const offer = merchantOffer(product({ price: 799, oldPrice: 999 }), categories, VAT)
+  assert.equal(offer.price, '1108.89 USD')
+  assert.equal(offer.salePrice, '886.89 USD')
+})
+
+test('an exclusive product is never taxed, so its price goes out as it is', () => {
+  assert.deepEqual(salePricing(product({ price: 130, exclusive: true }), VAT), { price: 130, salePrice: null })
+})
+
+test('the page structured data and the feed state the same VAT-inclusive price', () => {
+  for (const p of [product({ price: 748 }), product({ price: 12.35 }), product({ price: 799, oldPrice: 999 })]) {
+    const offer = merchantOffer(p, categories, VAT)
+    const ld = productJsonLd(p, VAT)
+    const feedPays = (offer.salePrice || offer.price).replace(' USD', '')
+    assert.equal(ld.offers.price, feedPays)
+    assert.equal(ld.offers.priceSpecification.valueAddedTaxIncluded, true)
+  }
+})
+
+test('without a VAT rate nothing changes (and no VAT claim is made)', () => {
+  const ld = productJsonLd(product({ price: 748 }))
+  assert.equal(ld.offers.price, '748.00')
+  assert.equal('priceSpecification' in ld.offers, false)
+})

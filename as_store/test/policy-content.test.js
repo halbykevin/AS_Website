@@ -12,7 +12,12 @@
 //   delivery estimate  2-5 days
 //   delivery cost      $5 under $100, free at $100 or more
 //   returns            3 days from delivery, opened items still eligible
-//   VAT                11%, added at checkout, NOT included in shown prices
+//   VAT                11%, charged on items + delivery
+//
+// Changed 2026-11-30 (owner's call): every price the WEBSITE shows includes
+// VAT — Google Merchant Center requires the tax-inclusive price outside the US
+// and Canada, and the account was suspended for misrepresentation while the
+// site said "VAT added at checkout". The money itself did not change.
 //
 // Confirmed 2026-08-26:
 //   return cost        free - returned in person at an AS shop, nothing
@@ -190,37 +195,46 @@ test('no policy page publishes a placeholder', () => {
   }
 })
 
-/* -- VAT is stated as separate, never as included -------------------------- */
+/* -- Prices are stated WITH VAT ------------------------------------------- */
 
-test('the policy pages say VAT is NOT included in the displayed price', () => {
-  assert.match(SHIPPING, /VAT \(\{vatPercent\}%\) is not included in the displayed product price/)
-  assert.match(TERMS, /Product prices shown on the site do not include VAT/)
+test('the policy pages say every price includes VAT', () => {
+  assert.match(SHIPPING, /Every price on this site includes VAT \(\{vatPercent\}%\)/)
+  assert.match(TERMS, /Every price shown on the site includes VAT at \{vatPercent\}%/)
 })
 
-test('no page anywhere claims prices include VAT', () => {
-  // The single most damaging sentence we could publish, given the store adds
-  // 11% on top at checkout. Swept across every source file that renders copy.
+test('no page anywhere still says VAT is added on top of the shown price', () => {
+  // The sentence that got the Merchant Center account suspended: once prices
+  // include VAT, any leftover "VAT added at checkout" contradicts the price
+  // Google was shown. Swept across every source file that renders copy, with
+  // comments stripped (they explain the old rule, and nobody reads them).
+  //
+  // One file is excused, deliberately: the assistant's rules keep the "+ VAT"
+  // wording for the mobile app, which still shows prices before VAT and asks
+  // the same endpoint without the website's `prices: 'incl-vat'` flag.
+  const excused = new Set([path.join('src', 'lib', 'assistantRules.js')])
   const dirs = ['src/components', 'src/app', 'src/lib']
   const files = []
   const walk = (dir) => {
     for (const entry of fs.readdirSync(path.join(root, dir), { withFileTypes: true })) {
       const rel = path.join(dir, entry.name)
       if (entry.isDirectory()) walk(rel)
-      else if (/\.(jsx?|mjs)$/.test(entry.name)) files.push(rel)
+      else if (/\.(jsx?|mjs)$/.test(entry.name) && !excused.has(rel)) files.push(rel)
     }
   }
   dirs.forEach(walk)
 
-  const claim = /(prices?\s+(?:are\s+)?(?:include|inclusive of|incl\.?)\s+vat)|(vat\s+included)|(tax\s+included)|(including\s+vat)/i
-  const offenders = files.filter((f) => claim.test(read(f)))
-  assert.deepEqual(offenders, [], `these files claim VAT is included: ${offenders.join(', ')}`)
+  const code = (f) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+  const claim =
+    /((?<!no\s)vat\s+(?:is\s+)?added\s+at\s+checkout)|(not\s+included\s+in\s+the\s+(?:displayed\s+)?(?:product\s+)?price)|(do(?:es)?\s+not\s+include\s+vat)|(['"`]\+ VAT['"`])/i
+  const offenders = files.filter((f) => claim.test(code(f)))
+  assert.deepEqual(offenders, [], `these files still say VAT is added on top: ${offenders.join(', ')}`)
 })
 
 test('the VAT rate is read from settings, never hardcoded in the copy', () => {
   // A typed "11%" would survive an admin changing the rate. Both pages must
-  // render whatever settings.vat.percent says.
+  // render whatever settings.vat says.
   for (const [name, src] of [['ShippingReturns', SHIPPING], ['Terms', TERMS]]) {
-    assert.match(src, /settings\?\.vat\?\.percent/, `${name} does not read the VAT rate from settings`)
+    assert.match(src, /settings\?\.vat\b/, `${name} does not read the VAT rate from settings`)
     const body = src.replace(/^\/\/.*$/gm, '')
     assert.ok(!/\b11\s?%/.test(body), `${name} hardcodes the VAT rate`)
   }

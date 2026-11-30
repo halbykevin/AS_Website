@@ -1,4 +1,4 @@
-import { money } from '@/lib/orders'
+import { money, withVat } from '@/lib/orders'
 
 // Bespoke Shipping & Returns page rendered at /pages/shipping. Kept in code
 // rather than the CMS, for the same reason the Privacy Policy is: Google
@@ -25,7 +25,7 @@ import { money } from '@/lib/orders'
 
 import { RETURN_DAYS } from '@/lib/returnPolicy'
 
-const UPDATED = 'August 26, 2026'
+const UPDATED = 'November 30, 2026'
 
 // Owner-confirmed, and not derivable from anything in the database. Exported
 // for /llms.txt (app/llms.txt/route.js), which states the same estimate.
@@ -42,15 +42,21 @@ function Section({ id, title, children }) {
 
 export default function ShippingReturns({ settings }) {
   const contact = settings?.contact || {}
-  const fee = Number(settings?.delivery?.fee ?? 0)
-  const freeOver = Number(settings?.delivery?.freeOver ?? 0)
-  const vatPercent = Number(settings?.vat?.percent ?? 0)
+  const vat = settings?.vat
+  const vatPercent = Number(vat?.percent ?? 0)
+  // Stored WITHOUT VAT (that is what deliveryFeeFor compares and charges);
+  // stated WITH it, like every price on the website — the fee is taxed, and
+  // "items before VAT ≥ $100" is exactly "items with VAT ≥ $111".
+  const feeRaw = Number(settings?.delivery?.fee ?? 0)
+  const freeOverRaw = Number(settings?.delivery?.freeOver ?? 0)
+  const fee = withVat(feeRaw, vat)
+  const freeOver = withVat(freeOverRaw, vat)
 
   // Mirrors deliveryFeeFor(): a fee of 0 means delivery is always free, and a
   // threshold of 0 means the fee applies to every order. Saying it in prose the
   // same way the function decides it is what keeps the two honest.
-  const chargesDelivery = Number.isFinite(fee) && fee > 0
-  const hasThreshold = chargesDelivery && freeOver > 0
+  const chargesDelivery = Number.isFinite(feeRaw) && feeRaw > 0
+  const hasThreshold = chargesDelivery && freeOverRaw > 0
 
   // The boundary is `subtotal >= freeOver` in BOTH the client summary and the
   // server that actually charges, so an order of exactly the threshold ships
@@ -109,8 +115,8 @@ export default function ShippingReturns({ settings }) {
               {hasThreshold && (
                 <p>
                   An order of exactly {money(freeOver)} ships free — the threshold is inclusive. The
-                  amount compared against it is the total of the items in your bag, before delivery
-                  {vatPercent > 0 ? ' and before VAT' : ''}.
+                  amount compared against it is the total of the items in your bag
+                  {vatPercent > 0 ? ', VAT included,' : ''} before delivery.
                 </p>
               )}
             </>
@@ -129,15 +135,16 @@ export default function ShippingReturns({ settings }) {
           <p>
             All prices on this site are shown in{' '}
             <strong className="font-semibold text-as-ink">US dollars (USD)</strong>, and the price you
-            see on a product page is the price of the product itself.
+            see on a product page is the price you pay for the product.
           </p>
           {vatPercent > 0 && (
             <p>
               <strong className="font-semibold text-as-ink">
-                VAT ({vatPercent}%) is not included in the displayed product price.
+                Every price on this site includes VAT ({vatPercent}%)
               </strong>{' '}
-              It is calculated at checkout and shown as its own line in the order summary, together
-              with the delivery charge, so you can see the full amount before you place the order.
+              — on product pages, in your bag and at checkout. Nothing is added to it at checkout
+              except the delivery charge above (VAT included), which is shown on its own line before
+              you place the order. The order summary also states how much of the total is VAT.
             </p>
           )}
         </Section>
