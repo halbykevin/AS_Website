@@ -28,6 +28,7 @@ import { useCategories, useStoreSettings, useSuggestions } from '@/src/lib/queri
 import { EMPTY_RESULT, MIN_QUERY, clearRecent, normalizeQuery, pushRecent, queryTokens, readRecent } from '@/src/lib/search';
 import { isCallForPrice, callForPriceCopy } from '@/src/lib/callForPrice';
 import { money } from '@/src/lib/format';
+import { shownPrice } from '@/src/lib/delivery';
 
 // Long enough that a fast typist sends one request per word rather than one per
 // letter; short enough that the list feels like it is keeping up. Matches the
@@ -119,8 +120,9 @@ function Thumb({ uri, icon = 'box' }) {
 function ProductRow({ product, query, onPress }) {
   const styles = useThemedStyles(makeStyles);
   const { data: settings } = useStoreSettings();
-  const price = Number(product.price) || 0;
-  const oldPrice = product.oldPrice ? Number(product.oldPrice) : null;
+  // VAT included, like every price in the app (shownPrice in lib/delivery.js).
+  const price = shownPrice(Number(product.price) || 0, product, settings?.vat);
+  const oldPrice = product.oldPrice ? shownPrice(product.oldPrice, product, settings?.vat) : null;
   const onSale = Boolean(oldPrice) && oldPrice > price;
   const meta = [product.brand, product.category].filter(Boolean).join(' · ');
   return (

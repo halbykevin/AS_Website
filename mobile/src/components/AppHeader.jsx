@@ -12,6 +12,9 @@ import Icon from '@/src/ui/Icon';
 import AnnouncementBar from './AnnouncementBar';
 import { useGlobalPromoVisible } from './GlobalPromoBanner';
 import { useCartTarget } from './FlyToCart';
+import { useStoreSettings } from '@/src/lib/queries';
+import { christmasOf } from '@/src/lib/christmas';
+import { Lights } from './christmas/Decor';
 
 const LOGOS = {
   company: require('../../assets/as-logo.jpg'),
@@ -38,6 +41,8 @@ export default function AppHeader({
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const globalPromoVisible = useGlobalPromoVisible();
+  const { data: storeSettings } = useStoreSettings();
+  const xmas = christmasOf(storeSettings);
 
   const dark = brand === 'store';
   const fg = dark ? theme.colors.textOnInverse : theme.colors.text;
@@ -89,6 +94,7 @@ export default function AppHeader({
         ) : null}
 
         {/* Right: actions */}
+        {/* (Christmas lights hang below this bar — see the end of the header.) */}
         <View style={styles.actions}>
           {right}
           {bell ? <BellAction color={fg} /> : null}
@@ -111,6 +117,10 @@ export default function AppHeader({
           {bag ? <BagAction color={fg} /> : null}
         </View>
       </Animated.View>
+
+      {/* Christmas: a string of lights along the bar's lower edge, while the
+          season is on in the AS Store admin (Settings → Christmas → lights). */}
+      {xmas?.lights ? <Lights count={width >= 620 ? 22 : 12} wire={dark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.45)'} /> : null}
     </View>
   );
 }

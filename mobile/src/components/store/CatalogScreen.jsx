@@ -18,6 +18,9 @@ import AppHeader from '@/src/components/AppHeader';
 import CatalogToolbar from './CatalogToolbar';
 import { buildCatalogIndex, queryCatalog, categoryFacets, brandFacets, priceBounds, resolveColumns } from '@/src/lib/catalogFilters';
 import { logCatalogLoad, logFacets, logFilterResult } from '@/src/lib/filterDebug';
+import { christmasOf } from '@/src/lib/christmas';
+import Boundary from '@/src/components/Boundary';
+import ChristmasHero from '@/src/components/christmas/ChristmasHero';
 
 const EMPTY_FILTERS = { cat: '', brand: '', min: null, max: null, sale: false, cols: '' };
 
@@ -29,7 +32,13 @@ export default function CatalogScreen({
   // push the first row of products off the screen for no information.
   headerTitle,
   listTitle,
-  showBack = false
+  showBack = false,
+  // A price range to open on, from a link (?min=/?max=, dollars WITH VAT —
+  // the Christmas gift guide's "Under $50"). Strings straight from the route.
+  rangeMin,
+  rangeMax,
+  // The Shop tab shows the compact Christmas banner above the grid in season.
+  christmas = false
 }) {
   const theme = useTheme();
   const { width, fontScale } = useWindowDimensions();
@@ -52,20 +61,35 @@ export default function CatalogScreen({
     setFilters({ ...EMPTY_FILTERS });
   }, [slug]);
 
+  // A range handed in by a link. Declared after the reset above, so on a fresh
+  // scope the reset runs first and the link's range lands on top of it; a later
+  // link to the same tab (another gift-guide chip) moves just the range.
+  useEffect(() => {
+    const read = v => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+    const min = read(rangeMin);
+    const max = read(rangeMax);
+    if (rangeMin === undefined && rangeMax === undefined) return;
+    setFilters(f => (f.min === min && f.max === max ? f : { ...f, min, max }));
+  }, [slug, rangeMin, rangeMax]);
+
+  const xmas = christmas ? christmasOf(storeSettings) : null;
+
   const category = categories.find(c => c.slug === slug);
   const title = headerTitle ?? (isAll ? 'All products' : category?.name || 'Products');
   const heading = listTitle === null ? null : (listTitle ?? (isAll ? 'All products' : category?.name || 'Products'));
 
   // Facets + bounds are derived from the loaded list, exactly like the website.
   const facets = useMemo(() => ({ categories: categoryFacets(products), brands: brandFacets(products) }), [products]);
-  const bounds = useMemo(() => priceBounds(products), [products]);
+  // Price ranges are in the money the tiles show: with VAT.
+  const vat = storeSettings?.vat;
+  const bounds = useMemo(() => priceBounds(products, vat), [products, vat]);
   // On a single category page the category facet is redundant, so hide it there.
   // On the whole catalog it is how you get to a department now that the Shop tab
   // is the products themselves rather than a wall of category tiles.
   const showCategory = isAll && facets.categories.length > 1;
 
   // Derived once per loaded catalog; every subsequent filter/sort reads it.
-  const index = useMemo(() => buildCatalogIndex(products), [products]);
+  const index = useMemo(() => buildCatalogIndex(products, vat), [products, vat]);
   const visible = useMemo(() => queryCatalog(index, filters, sort), [index, filters, sort]);
 
   const columns = resolveColumns(filters.cols, width);
@@ -103,8 +127,19 @@ export default function CatalogScreen({
   // VirtualizedList and passes getItemLayout straight through — so `i` here is
   // the ROW index, not the item index. Treating it as an item index silently
   // corrupts every scroll offset.
+  //
+  // Offsets are measured from the top of the list's content, so they include
+  // everything above the first row: the content's top padding and the list
+  // header, whose height is measured (it grows with the Christmas banner, a
+  // category tagline or a larger font).
   const rowHeight = useMemo(() => productTileHeight(fontScale) + rowGap, [fontScale, rowGap]);
-  const getItemLayout = useCallback((_, i) => ({ length: rowHeight, offset: rowHeight * i, index: i }), [rowHeight]);
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const onHeaderLayout = useCallback(e => {
+    const h = Math.round(e.nativeEvent.layout.height);
+    setHeaderHeight(prev => (prev === h ? prev : h));
+  }, []);
+  const listTop = theme.spacing.md + headerHeight;
+  const getItemLayout = useCallback((_, i) => ({ length: rowHeight, offset: listTop + rowHeight * i, index: i }), [rowHeight, listTop]);
 
   const renderItem = useCallback(
     ({ item }) => (
@@ -122,7 +157,14 @@ export default function CatalogScreen({
   }, [refetch, cats]);
 
   const header = (
-    <View style={{ paddingBottom: theme.spacing.md }}>
+    <View style={{ paddingBottom: theme.spacing.md }} onLayout={onHeaderLayout}>
+      {xmas ? (
+        <View style={{ marginBottom: theme.spacing.lg }}>
+          <Boundary name="shop:christmas" fallback={null}>
+            <ChristmasHero xmas={xmas} compact />
+          </Boundary>
+        </View>
+      ) : null}
       {heading ? <Text variant="h1">{heading}</Text> : null}
       {category?.tagline ? (
         <Text variant="body" muted style={{ marginTop: 4 }}>

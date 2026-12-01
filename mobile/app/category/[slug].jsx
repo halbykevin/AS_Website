@@ -11,5 +11,6 @@ export { ScreenBoundary as ErrorBoundary } from '@/src/components/Boundary';
 export default function CategoryRoute() {
   const params = useLocalSearchParams();
   const slug = Array.isArray(params.slug) ? params.slug[0] : params.slug;
-  return <CatalogScreen slug={slug} showBack />;
+  // ?min=/?max= from a link (a Christmas gift-guide chip), dollars with VAT.
+  return <CatalogScreen slug={slug} showBack rangeMin={params.min} rangeMax={params.max} />;
 }

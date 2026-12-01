@@ -6,7 +6,7 @@ import { useProduct } from '@/src/lib/queries';
 import { addItem, selectCartItems, selectCartCount, isBulk, maxQtyOf, minQtyOf, stepOf, formatQty, qtyLabelOf } from '@/src/store/cartSlice';
 import { money, normalizeSpecs, cleanDescription } from '@/src/lib/format';
 import { openUrl, whatsappChatUrl } from '@/src/lib/whatsapp';
-import { vatNote } from '@/src/lib/delivery';
+import { shownPrice, vatNote } from '@/src/lib/delivery';
 import { useContent } from '@/src/content/ContentProvider';
 import { useTheme } from '@/src/theme';
 import { Screen, Text, Header, Button, Badge, Divider, Icon, Skeleton, EmptyState, Accordion, Markdown } from '@/src/ui';
@@ -107,6 +107,11 @@ export default function ProductDetailScreen() {
   const oldPrice = product.oldPrice ? Number(product.oldPrice) : null;
   const onSale = Boolean(oldPrice) && oldPrice > priceNum;
   const pct = onSale ? product.salePercent || Math.round((1 - priceNum / oldPrice) * 100) : 0;
+  // What the screen shows: VAT included (shownPrice in lib/delivery.js).
+  // `priceNum` stays the API's figure without VAT — it goes into the bag, the
+  // checkout totals from it, and AS Wallet credit is earned on it.
+  const shown = amount => shownPrice(amount, product, storeSettings?.vat);
+  const shownTotal = n => Math.round(shown(priceNum) * n * 100) / 100;
 
   const add = () => {
     if (atCap) return;
@@ -187,9 +192,9 @@ export default function ProductDetailScreen() {
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text variant="caption" faint>
-                      {formatQty(qty)} × {money(priceNum)}
+                      {formatQty(qty)} × {money(shown(priceNum))}
                     </Text>
-                    <Text variant="h3">{money(priceNum * qty)}</Text>
+                    <Text variant="h3">{money(shownTotal(qty))}</Text>
                   </View>
                 </View>
               ) : (
@@ -198,7 +203,7 @@ export default function ProductDetailScreen() {
                     {onSale ? 'Now' : 'Price'}
                   </Text>
                   <Text variant="h3" color={onSale ? 'primary' : 'text'}>
-                    {money(priceNum)}
+                    {money(shown(priceNum))}
                   </Text>
                 </View>
               )}
@@ -265,24 +270,24 @@ export default function ProductDetailScreen() {
           ) : onSale ? (
             <>
               <Text variant="h2" color="primary">
-                {money(priceNum)}
+                {money(shown(priceNum))}
               </Text>
               <Text variant="title" faint style={{ textDecorationLine: 'line-through' }}>
-                {money(oldPrice)}
+                {money(shown(oldPrice))}
               </Text>
               <Badge label={`−${pct}%`} tone="primary" />
             </>
           ) : (
-            <Text variant="h2">{money(priceNum)}</Text>
+            <Text variant="h2">{money(shown(priceNum))}</Text>
           )}
         </View>
 
-        {/* The price above is the goods alone. Skipped for a quote-only
-            product: there is no figure on screen to qualify. */}
+        {/* The price above includes VAT. Skipped for a quote-only product (no
+            figure on screen to qualify) and an exclusive one (never taxed). */}
         {!quoteOnly && !product.exclusive && vatNote(storeSettings?.vat) ? (
           // Pulled back out of the column's 16pt gap so it reads as part of the
           // price rather than as the next thing down the page.
-          <Text variant="caption" color="primary" style={{ marginTop: -theme.spacing.sm }}>
+          <Text variant="caption" muted style={{ marginTop: -theme.spacing.sm }}>
             {vatNote(storeSettings?.vat)}
           </Text>
         ) : null}

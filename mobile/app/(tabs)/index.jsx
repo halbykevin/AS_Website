@@ -11,6 +11,9 @@ import SpinBanner from '@/src/components/spin/SpinBanner';
 import { StorePanel, EventsPanel, WhatWeDoPanel } from '@/src/components/home/HomePanels';
 import HomeSearch from '@/src/components/home/HomeSearch';
 import useConfirmExit from '@/src/lib/useConfirmExit';
+import { christmasOf } from '@/src/lib/christmas';
+import ChristmasHero from '@/src/components/christmas/ChristmasHero';
+import ChristmasGreeting from '@/src/components/christmas/ChristmasGreeting';
 
 // Contain a crash in this screen: expo-router renders this instead of letting
 // the error reach the root boundary, so navigation stays alive around it.
@@ -34,6 +37,7 @@ export default function HomeScreen() {
   const { content, storeSettings, loading, refresh } = useContent();
 
   const onRefresh = useCallback(() => refresh(), [refresh]);
+  const xmas = christmasOf(storeSettings);
 
   // Home is the only screen where Android's back means "leave the app" — every
   // other tab unwinds to here first, and pushed screens just pop. Must sit above
@@ -76,6 +80,14 @@ export default function HomeScreen() {
             {content.brand?.tagline || 'Market leader in telecommunication and electronics in Lebanon since 2008.'}
           </Text>
         </View>
+
+        {/* Christmas (AS Store admin → Settings → Christmas): renders nothing
+            outside the season's dates, so it needs no release to come and go. */}
+        {xmas ? (
+          <Boundary name="home:christmas" fallback={null}>
+            <ChristmasHero xmas={xmas} />
+          </Boundary>
+        ) : null}
 
         {/* Each panel is contained on its own: the store slideshow reads live
             products off two APIs in sequence, and a bad row there must not take
@@ -133,6 +145,12 @@ export default function HomeScreen() {
             <Icon name="chevronRight" size={20} color={theme.colors.textOnInverseMuted} />
           </View>
         </Card>
+
+        {xmas ? (
+          <Boundary name="home:christmas-greeting" fallback={null}>
+            <ChristmasGreeting xmas={xmas} />
+          </Boundary>
+        ) : null}
       </View>
     </Screen>
   );

@@ -5,7 +5,9 @@ import { useDispatch, useSelector } from 'react-redux';
 import { selectCartItems, selectCartTotal, selectExclusiveOnly, removeItem, setQty, clearCart, isBulk, maxQtyOf, minQtyOf, stepOf } from '@/src/store/cartSlice';
 import { useContent } from '@/src/content/ContentProvider';
 import { money } from '@/src/lib/format';
-import { vatNote } from '@/src/lib/delivery';
+// Lines hold the API's price without VAT (the checkout totals from it); every
+// figure on screen includes VAT — see shownPrice in lib/delivery.js.
+import { shownPrice, vatNote, withVat } from '@/src/lib/delivery';
 import { openUrl, whatsappChatUrl } from '@/src/lib/whatsapp';
 import { useTheme } from '@/src/theme';
 import { Screen, Text, Button, Icon, Divider, EmptyState } from '@/src/ui';
@@ -59,14 +61,12 @@ export default function BagScreen() {
               <Text variant="body" muted>
                 Subtotal
               </Text>
-              <Text variant="h2">{money(total)}</Text>
+              <Text variant="h2">{money(exclusiveOnly ? total : withVat(total, storeSettings?.vat))}</Text>
             </View>
-            {/* Delivery and VAT are priced at checkout, once there is an
-                address to price them against — unless the bag is exclusive,
-                where neither is ever charged and the note would describe a
-                line that never appears. */}
+            {/* The subtotal includes VAT; delivery is priced at checkout —
+                unless the bag is exclusive, which is never taxed. */}
             {!exclusiveOnly && vatNote(storeSettings?.vat) ? (
-              <Text variant="caption" color="primary">
+              <Text variant="caption" muted>
                 {vatNote(storeSettings?.vat)}
               </Text>
             ) : null}
@@ -105,7 +105,7 @@ export default function BagScreen() {
                   </Pressable>
                 </View>
                 <Text variant="caption" muted style={{ marginTop: 2 }}>
-                  {money(item.price)}
+                  {money(shownPrice(item.price, item, storeSettings?.vat))}
                 </Text>
 
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: theme.spacing.sm }}>
@@ -136,7 +136,9 @@ export default function BagScreen() {
                       atCap={item.qty >= maxQtyOf(item)}
                     />
                   )}
-                  <Text variant="title">{money(item.price * item.qty)}</Text>
+                  <Text variant="title">
+                    {money(Math.round(shownPrice(item.price, item, storeSettings?.vat) * item.qty * 100) / 100)}
+                  </Text>
                 </View>
 
                 {maxHitId === item.id ? (

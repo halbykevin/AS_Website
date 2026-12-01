@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useContent } from '@/src/content/ContentProvider';
 import { Screen } from '@/src/ui';
 import ComingSoon from '@/src/components/ComingSoon';
@@ -21,6 +22,8 @@ export { ScreenBoundary as ErrorBoundary } from '@/src/components/Boundary';
 
 export default function ShopScreen() {
   const { storeSettings } = useContent();
+  // ?min=/?max= from a link into the tab (the Christmas gift guide's "Under $50").
+  const { min, max } = useLocalSearchParams();
 
   // Shop is where the app opens, so Shop is now the screen Android's back
   // gesture would close the app from — the guard has to live here as well as on
@@ -36,5 +39,5 @@ export default function ShopScreen() {
     );
   }
 
-  return <CatalogScreen slug="all" headerTitle="Shop" listTitle={null} />;
+  return <CatalogScreen slug="all" headerTitle="Shop" listTitle={null} rangeMin={min} rangeMax={max} christmas />;
 }

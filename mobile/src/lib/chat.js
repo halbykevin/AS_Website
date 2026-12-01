@@ -61,7 +61,9 @@ export async function askAssistant(history) {
     res = await fetch(`${STORE_WEB_URL}/api/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages }),
+      // The app shows prices WITH VAT (since 1.2.0), so the assistant must quote
+      // them that way too — the same flag the website sends.
+      body: JSON.stringify({ messages, prices: 'incl-vat' }),
       signal: controller.signal
     });
   } catch {

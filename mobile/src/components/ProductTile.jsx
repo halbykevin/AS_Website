@@ -12,7 +12,7 @@ import { addItem, isBulk } from '@/src/store/cartSlice';
 import { money, cleanDescription } from '@/src/lib/format';
 import { useStoreSettings } from '@/src/lib/queries';
 import { isCallForPrice, callForPriceCopy, enquiryUrl } from '@/src/lib/callForPrice';
-import { vatTag } from '@/src/lib/delivery';
+import { shownPrice } from '@/src/lib/delivery';
 import { openUrl } from '@/src/lib/whatsapp';
 import Text from '@/src/ui/Text';
 import Button from '@/src/ui/Button';
@@ -75,11 +75,10 @@ function ProductTile({ product, fluid = false, width }) {
   const { data: settings } = useStoreSettings();
   const quoteOnly = isCallForPrice(product);
   const copy = callForPriceCopy(settings);
-  // Empty string at 0% VAT, and nothing to say on a product with no price on
-  // screen — in both cases the marker simply doesn't render. It shares the
-  // price's line rather than taking one of its own, which is what keeps
-  // productTileHeight (and the grid's getItemLayout) true.
-  const tag = vatTag(settings?.vat);
+  // Prices include VAT (shownPrice in lib/delivery.js). `price` stays the API's
+  // figure without VAT — it is what goes into the bag and what checkout totals
+  // from.
+  const shown = amount => shownPrice(amount, product, settings?.vat);
 
   const priceNum = Number(price) || 0;
   const oldPrice = product.oldPrice ? Number(product.oldPrice) : null;
@@ -177,27 +176,17 @@ function ProductTile({ product, fluid = false, width }) {
         ) : onSale ? (
           <View style={styles.priceRow}>
             <Text variant="title" color="primary" numberOfLines={1} style={styles.priceFigure}>
-              {money(priceNum)}
+              {money(shown(priceNum))}
             </Text>
             <Text variant="caption" faint numberOfLines={1} style={[styles.strike, styles.priceFigure]}>
-              {money(oldPrice)}
+              {money(shown(oldPrice))}
             </Text>
-            {tag ? (
-              <Text variant="caption" color="primary" numberOfLines={1}>
-                {tag}
-              </Text>
-            ) : null}
           </View>
         ) : (
           <View style={styles.priceRow}>
             <Text variant="title" numberOfLines={1} style={styles.priceFigure}>
-              From {money(priceNum)}
+              From {money(shown(priceNum))}
             </Text>
-            {tag ? (
-              <Text variant="caption" color="primary" numberOfLines={1}>
-                {tag}
-              </Text>
-            ) : null}
           </View>
         )}
 

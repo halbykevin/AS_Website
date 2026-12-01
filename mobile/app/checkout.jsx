@@ -9,7 +9,7 @@ import { useAccount, accountApi } from '@/src/lib/account';
 import { usePaymentMethods, useStoreSettings } from '@/src/lib/queries';
 import { PAYMENT_COD, PAYMENT_WHISH, openWhishCheckout, paymentReturnUrl } from '@/src/lib/payments';
 import { money, isValidMobile } from '@/src/lib/format';
-import { deliveryFeeFor, vatAmountFor } from '@/src/lib/delivery';
+import { deliveryFeeFor, vatAmountFor, shownPrice, withVat } from '@/src/lib/delivery';
 import { useVouchers, rewardWorth } from '@/src/lib/spin';
 import { useWallet, spendableOn } from '@/src/lib/wallet';
 import { useTheme } from '@/src/theme';
@@ -64,6 +64,19 @@ export default function CheckoutScreen() {
   // so it comes off after VAT — the tax is on the goods whoever's money buys
   // them, and the server prices it exactly this way.
   const payable = total + deliveryFee + vatAmount - discount;
+
+  // The summary shows every figure WITH VAT, like the rest of the app and the
+  // website (shownPrice in lib/delivery.js). The money above stays the
+  // server's arithmetic, untouched; these rows are derived from it so they add
+  // up to exactly what is charged: the subtotal is the bag with delivery and
+  // VAT minus the delivery row, and a reward is whatever it takes off that
+  // (its own VAT included). Mirrors the web checkout.
+  const r2 = n => Math.round(n * 100) / 100;
+  const lineShown = i => r2(shownPrice(i.price, i, settings?.vat) * i.qty);
+  const deliveryShown = exclusiveOnly ? 0 : withVat(deliveryFee, settings?.vat);
+  const grossShown = exclusiveOnly ? total : r2(total + deliveryFee + vatAmountFor(total + deliveryFee, settings?.vat));
+  const subtotalShown = r2(grossShown - deliveryShown);
+  const discountShown = discount > 0 ? r2(grossShown - payable) : 0;
 
   // AS Wallet. `spendable` is the server's own answer for this order; the
   // mirrored helper only covers the moment before that answer arrives, and the
@@ -223,20 +236,20 @@ export default function CheckoutScreen() {
         <View style={{ padding: theme.layout.screenPadding, borderTopWidth: 1, borderTopColor: theme.colors.border, backgroundColor: theme.colors.background, gap: theme.spacing.sm }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text variant="caption" muted>Subtotal</Text>
-            <Text variant="caption" muted>{money(total)}</Text>
+            <Text variant="caption" muted>{money(subtotalShown)}</Text>
           </View>
           {/* "Delivery — Free" on a licence invites the question of what is
               being delivered. There is no delivery leg here at all. */}
           {!exclusiveOnly && (
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text variant="caption" muted>Delivery</Text>
-              <Text variant="caption" muted>{deliveryFee > 0 ? money(deliveryFee) : 'Free'}</Text>
+              <Text variant="caption" muted>{deliveryShown > 0 ? money(deliveryShown) : 'Free'}</Text>
             </View>
           )}
-          {discount > 0 && (
+          {discountShown > 0 && (
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               <Text variant="caption" color="primary">Reward ({applied.code})</Text>
-              <Text variant="caption" color="primary">-{money(discount)}</Text>
+              <Text variant="caption" color="primary">-{money(discountShown)}</Text>
             </View>
           )}
           {walletApplied > 0 && (
@@ -245,24 +258,25 @@ export default function CheckoutScreen() {
               <Text variant="caption" color="primary">-{money(walletApplied)}</Text>
             </View>
           )}
-          {vatAmount > 0 && (
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Text variant="caption" muted>VAT ({Number(settings.vat.percent)}%)</Text>
-              <Text variant="caption" muted>{money(vatAmount)}</Text>
-            </View>
-          )}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <Text variant="body" muted>
               Total
             </Text>
             <Text variant="h2">{money(grandTotal)}</Text>
           </View>
+          {/* Already inside every figure above — stated, not added. */}
+          {vatAmount > 0 && (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text variant="caption" faint>Includes VAT ({Number(settings.vat.percent)}%)</Text>
+              <Text variant="caption" faint>{money(vatAmount)}</Text>
+            </View>
+          )}
           <Button label={busy ? 'Please wait…' : payingOnline ? 'Continue to payment' : 'Place order'} loading={busy} disabled={mixedBag} onPress={placeOrder} size="lg" fullWidth />
           <Text variant="caption" faint center>
             {exclusiveOnly
               ? 'Paid securely with Whish Pay · no VAT, no delivery charge'
               : Number(settings?.delivery?.fee) > 0 && Number(settings?.delivery?.freeOver) > 0
-                ? `Free delivery on orders over ${money(settings.delivery.freeOver)} · 12 months warranty`
+                ? `Free delivery on orders of ${money(withVat(settings.delivery.freeOver, settings?.vat))} or more · 12 months warranty`
                 : '12 months warranty'}
           </Text>
         </View>
@@ -283,7 +297,7 @@ export default function CheckoutScreen() {
                 {i.title} × {formatQty(i.qty)}
               </Text>
               <Text variant="callout" weight="semibold">
-                {money(i.price * i.qty)}
+                {money(lineShown(i))}
               </Text>
             </View>
           ))}
@@ -370,7 +384,7 @@ export default function CheckoutScreen() {
                   <View style={{ flex: 1 }}>
                     <Text variant="title">{v.label || rewardWorth(v)}</Text>
                     <Text variant="caption" muted style={{ marginTop: 2 }}>
-                      {rewardWorth(v)} · saves {money(v.discount)}
+                      {rewardWorth(v)} · saves {money(withVat(v.discount, settings?.vat))}
                       {v.source === 'points' ? ' · from AS Points' : ''}
                     </Text>
                   </View>

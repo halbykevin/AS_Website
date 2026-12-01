@@ -3,6 +3,8 @@
 // catalog behaves exactly like the website: same sort order, same facets, same
 // on-sale rule. No React here — importable from anywhere.
 
+import { shownPrice } from './delivery';
+
 export const SORTS = [
   { value: 'featured', label: 'Featured' },
   { value: 'price-asc', label: 'Price: Low to High' },
@@ -33,6 +35,11 @@ export function resolveColumns(cols, width = 0) {
 }
 
 const price = p => Number(p.price) || 0;
+// The price a shopper sees, for the price RANGE: prices are shown with VAT
+// (shownPrice in lib/delivery.js), so the slider's ends and "under $50" must be
+// in the same money. Sorting needs no conversion — VAT scales every price alike.
+// Mirrors seenPrice() in the web catalogFilters.
+const seenPrice = (p, vat) => (vat ? shownPrice(price(p), p, vat) : price(p));
 const onSale = p => Boolean(p.oldPrice) && Number(p.oldPrice) > price(p);
 // "Call for price" products arrive with price === null. Left alone they read as
 // $0 — bottom of the price range, first under "Low to High", a match for any
@@ -68,8 +75,8 @@ export function brandFacets(products) {
 }
 
 // Min/max price across the list (rounded to whole units).
-export function priceBounds(products) {
-  const prices = products.filter(p => !noPrice(p)).map(price);
+export function priceBounds(products, vat = null) {
+  const prices = products.filter(p => !noPrice(p)).map(p => seenPrice(p, vat));
   if (!prices.length) return { min: 0, max: 0 };
   return { min: Math.floor(Math.min(...prices)), max: Math.ceil(Math.max(...prices)) };
 }
@@ -102,11 +109,11 @@ function sortKey(name) {
   return flat.toLowerCase().trim();
 }
 
-export function buildCatalogIndex(products = []) {
+export function buildCatalogIndex(products = [], vat = null) {
   const rows = new Array(products.length);
   for (let i = 0; i < products.length; i++) {
     const p = products[i];
-    const value = price(p);
+    const value = seenPrice(p, vat);
     rows[i] = {
       product: p,
       cat: (p.categorySlug || '').trim(),
@@ -175,13 +182,13 @@ export function countCatalog(index = [], { cat = '', brand = '', min = null, max
   return n;
 }
 
-export function applyFilters(products, { cat = '', brand = '', min = null, max = null, sale = false } = {}) {
+export function applyFilters(products, { cat = '', brand = '', min = null, max = null, sale = false, vat = null } = {}) {
   return products.filter(p => {
     if (cat && p.categorySlug !== cat) return false;
     if (brand && slugify(p.brand) !== brand) return false;
     if ((min != null || max != null) && noPrice(p)) return false;
-    if (min != null && price(p) < min) return false;
-    if (max != null && price(p) > max) return false;
+    if (min != null && seenPrice(p, vat) < min) return false;
+    if (max != null && seenPrice(p, vat) > max) return false;
     if (sale && !onSale(p)) return false;
     return true;
   });
