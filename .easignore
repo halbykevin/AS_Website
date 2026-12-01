@@ -45,6 +45,15 @@ mobile/as-company-lb-*.json
 /WebScarping
 /prompts
 /Stack
+# Added 2026-12-01: these alone made the archive 1.4 GB and the upload 24 minutes —
+# the Remotion studio's Python venv, tools and renders (~1.7 GB), the ticketing hub's
+# .next cache (~180 MB) and the .apk/.aab files scripts/apk.mjs downloads (~300 MB,
+# always re-fetchable from EAS). A new top-level project belongs here too.
+/marketing
+/as_ticketing
+/AS_Desk
+/scripts
+mobile/build
 
 # Misc
 .vscode

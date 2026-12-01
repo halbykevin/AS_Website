@@ -200,6 +200,14 @@ test APK (that one does download, and goes onto a connected phone); `mobile`'s o
 `npm run play` adds an `eas submit` leg for when the manual upload should stop.
 See [mobile/scripts/apk.mjs](mobile/scripts/apk.mjs).
 
+`npm run app:ios` (repo root) is the iOS release: it builds on EAS with `--auto-submit`, which
+uploads the build to App Store Connect (TestFlight, then selectable for the App Store version);
+`-- --latest` uploads the newest finished build without building. It runs fully
+`--non-interactive` because no Apple login is possible (the Apple ID's 2FA number receives
+nothing) — the certificate, profile and App Store Connect API key all live on EAS. Sending the
+version to review is still one click in App Store Connect; the script prints where.
+See [mobile/scripts/ios.mjs](mobile/scripts/ios.mjs).
+
 `npm run reel30` (repo root) builds the mobile app's 30-second reel to
 `marketing/out/as-app-reel-30s.mp4`; `npm run reel` renders the earlier 26-second cut, and
 `npm run reel:studio` opens the Remotion editor to tune either. `npm run reel:host` builds the
@@ -271,6 +279,15 @@ Store-publishing requirements that are easy to break and hard to notice:
 - **OTA updates**: `expo-updates` with the `fingerprint` runtime policy and a channel per EAS profile.
   `npm run update` ships a JS-only fix without a store review; anything touching native code needs a
   real build, and fingerprint is what stops such an update from reaching a binary that can't run it.
+  [mobile/.fingerprintignore](mobile/.fingerprintignore) keeps the generated `android/`/`ios/` out of
+  it: EAS creates them in its own prebuild and git can't always say they're ignored there, and the
+  disagreement fails the build ("Runtime version calculated on local machine not equal…",
+  2026-12-01). Don't edit `eas.json` while a build is uploading — it is part of the fingerprint too.
+- **EAS uploads the whole repo** (mobile/ is a subfolder), minus the root
+  [.easignore](.easignore) — which replaces every .gitignore. A new top-level project or a big
+  local folder must be added there, or it ships with every build: on 2026-12-01 `marketing/`,
+  `as_ticketing/.next` and `mobile/build` made the archive 1.4 GB (a 24-minute upload); without them
+  it is ~6 MB.
 - **Error containment — nothing should take the whole app down.** Four layers, each catching what the
   one below can't see: `<Boundary>` around a section ([mobile/src/components/Boundary.jsx](mobile/src/components/Boundary.jsx)),
   `ScreenBoundary` exported as every route's `ErrorBoundary` (a broken screen keeps the tab bar
@@ -403,9 +420,10 @@ needs nothing the web has.
   (pure, tested): the prompt, and what of a product leaves the route (`sourceUrl`,
   the supplier's page, never does). The assistant is told to stay on AS Store and
   decline anything else, never state stock, never price a `callForPrice` product,
-  and state prices the way the asking client shows them: the website sends
-  `prices: 'incl-vat'` and gets VAT-inclusive figures; the app sends nothing and
-  keeps "+ VAT" (only while `settings.vat.percent` is above 0).
+  and state prices the way the asking client shows them: the website and the app
+  (from 1.2.0) send `prices: 'incl-vat'` and get VAT-inclusive figures; a client
+  that sends nothing (app 1.1.x still installed) keeps "+ VAT" (only while
+  `settings.vat.percent` is above 0).
 
 ## Website prices include VAT; the Merchant feed lives on the store API (store)
 
@@ -424,7 +442,10 @@ checkout" and the feed sent the price before VAT.
   "Includes VAT" below it. Exclusive products are never taxed and show as they are.
 - Delivery ($5 → $5.55) and the free-delivery threshold ($100 before VAT = $111 with it) are
   stated with VAT; `withoutVat` turns a shown price bound ("under $50") into the API's.
-- **The mobile app still shows "+ VAT"** — converting it is a separate OTA, not done.
+- **The mobile app does the same from 1.2.0** (built 2026-11-30): `withVat`/`shownPrice`/
+  `withoutVat` are a deliberate copy in [mobile/src/lib/delivery.js](mobile/src/lib/delivery.js),
+  used by the card, product screen, bag, checkout (rows derived exactly as on the web), home
+  search and the catalogue's price filter/index. Keep the two copies in step.
 - **The feed is `https://store-api.as.com.lb/api/google-merchant.xml`**, built by the store API
   from the storefront's own `lib/merchantFeed.js` (15-minute cache). It used to be a Vercel route,
   which silently froze at ~1,066 items when the catalogue reached ~11k: the feed grew to ~15 MB,
@@ -803,6 +824,11 @@ the AS Store CMS at `/admin/spin`. Schema in [as_store/db/spin.sql](as_store/db/
 - Geometry lives in `src/lib/wheel.js` in **both** packages (a deliberate copy — the admin preview
   and the app wheel must land on the same slice). The app needs `react-native-svg`, so a native
   rebuild is required, not just an OTA update.
+- **The wheel since 2026-11-30 (owner's rule): only 3%, 5%, 7% and 10% off, and the bigger the
+  discount the rarer it is.** Eight slices so each prize covers as much of the wheel as its real
+  chance — 3% ×4 (weight 150 each, 60%), 5% ×2 (125 each, 25%), 7% (100, 10%), 10% (50, 5%); every
+  spin wins, ~4.25% average. Set as data in `/admin/spin` (the old slices are hidden, not deleted,
+  so past spins and the vouchers they minted keep their rows).
 
 ## AS Wallet (store credit — store + app + admin)
 
@@ -1045,9 +1071,19 @@ the owner will refine the details.
   hand-counted *sold* stays out of what the counter can sell; lower it on the map first. It sells
   from the saved map, so it waits while the editor has unsaved changes.
 
-## Christmas (store + as.com.lb)
+## Christmas (store + as.com.lb + app)
 
-A seasonal dress-up on both websites (not the app, by the owner's choice), approved from a
+**The app joined on 2026-11-30 (app 1.2.0, owner's call — it was websites-only before).** It reads
+the **AS Store's** `settings.christmas` (same switch, same dates, same words) through
+`christmasOf()` in [mobile/src/lib/christmas.js](mobile/src/lib/christmas.js): a banner on Home
+(full) and above the Shop grid (compact, measured into `getItemLayout`'s offsets), a greeting at
+the foot of Home, and lights under the top bar — [mobile/src/components/christmas/](mobile/src/components/christmas/),
+Reanimated one clock per piece, still under reduced motion. `openChristmasLink()` follows the
+admin's website links inside the app (`/category/x`, `/shop?max=50` — price ranges in dollars
+with VAT, applied by CatalogScreen's `rangeMin`/`rangeMax` — `/product/x`, `/search`), anything
+else in the browser. The rest of this section describes the websites.
+
+A seasonal dress-up on both websites, approved from a
 mockup on 2026-11-23 and seeded **on, 2026-11-23 → 2027-01-07** (through Armenian Christmas on
 6 January). Each site has its own switch: **AS Store admin → Settings → Christmas** and
 **as.com.lb admin → Site Settings → Christmas**. Both are `settings.christmas` JSONB, seeded
