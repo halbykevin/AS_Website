@@ -86,6 +86,36 @@ class Breadcrumbs(unittest.TestCase):
         self.assertEqual(p.category_path, ["Cables"])
 
 
+class Descriptions(unittest.TestCase):
+    # pacmax.me's Google Fitbit Air page, as served (2026-12-01): an AI chat's
+    # stylesheet pasted into WordPress as a visible paragraph.
+    PASTED_CSS = (
+        "<p>&#8216;<br />\na {<br />    text-decoration: none;<br />    color: #464feb;<br />}<br />"
+        "tr th, tr td {<br />    border: 1px solid #e6e6e6;<br />}<br />tr th {<br />"
+        "    background-color: #f5f5f5;<br />}</p>"
+    )
+
+    def _desc(self, body):
+        html = f'<div id="tab-description">{body}</div>'
+        return parse(html, "https://pacmax.me/?product=x").description
+
+    def test_a_pasted_stylesheet_paragraph_is_dropped(self):
+        d = self._desc(self.PASTED_CSS + "<h2>Fitbit Air</h2><p>A screenless tracker.</p>")
+        self.assertEqual(d, "## Fitbit Air\n\nA screenless tracker.")
+
+    def test_style_and_script_tags_never_become_copy(self):
+        d = self._desc("<p><style>a{color:red}</style>Light.<script>var x = 1;</script></p>")
+        self.assertEqual(d, "Light.")
+
+    def test_prose_with_braces_survives(self):
+        for text in (
+            "Supports {Wi-Fi 6, Bluetooth 5.3} out of the box.",
+            "Use mode {color: red} to set the LED; see the manual for details.",
+            "Ships with: charger {USB-C}.",
+        ):
+            self.assertEqual(self._desc(f"<p>{text}</p>"), text)
+
+
 class Sitemaps(unittest.TestCase):
     def test_locs_are_unescaped(self):
         xml = "<loc>https://961souq.com/sitemap.xml?section=products&#38;page=2</loc><loc>https://a.test/?a=1&amp;b=2</loc>"

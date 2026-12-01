@@ -604,6 +604,11 @@ def _long_description(soup: BeautifulSoup, url: str):
     if container is None:
         return None, []
 
+    # Code is never copy. (Recent bs4 already leaves <style>/<script> text out of
+    # get_text(); this keeps it that way on any version.)
+    for tag in container.find_all(["style", "script", "noscript", "template"]):
+        tag.decompose()
+
     # Pull every 2-column table out as structured specs.
     specs: list[list[str]] = []
     for table in container.find_all("table"):
@@ -659,9 +664,31 @@ def _blocks_to_markdown(container) -> str:
                 blocks.append("\n".join(items))
         else:  # p
             text = _tidy(el.get_text(" ", strip=True))
-            if text:
+            if text and not _is_stylesheet(text):
                 blocks.append(text)
     return "\n\n".join(blocks)
+
+
+# One CSS rule: a selector, then `{ property: value; … }`. An empty rule counts.
+_CSS_RULE_RX = re.compile(
+    r"[^{}]{0,120}\{\s*(?:[-a-z]+\s*:\s*[^;{}]+;?\s*)*\}", re.I,
+)
+
+
+def _is_stylesheet(text: str) -> bool:
+    """True for a paragraph that is CSS typed out as text, not copy.
+
+    Pasting from an AI chat into WordPress can carry the chat's stylesheet in
+    as a visible paragraph — pacmax.me's Fitbit Air page opens with
+    "‘ a { text-decoration: none; color: #464feb; } tr th, tr td { … }" — and
+    the shop shows it, so a paragraph copied word for word shows it on ours.
+    Only a paragraph that is rules and nothing else is dropped: once every rule
+    is removed, at most stray quotes and punctuation may be left, so prose that
+    merely mentions a brace survives."""
+    if "{" not in text or "}" not in text:
+        return False
+    rest = _CSS_RULE_RX.sub("", text)
+    return rest != text and not re.search(r"\w", rest)
 
 
 def _tidy(text: str) -> str:
