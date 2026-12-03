@@ -132,7 +132,7 @@ function Resolve-Setting {
 
 Write-Step "Connection settings"
 Write-Dim "(none of these is a password - SSH will ask for that separately if needed)"
-$Server     = Resolve-Setting $Server     'DEPLOY_HOST' 'VPS host or IP'       '95.217.2.105' `
+$Server     = Resolve-Setting $Server     'DEPLOY_HOST' 'VPS host or IP'       '173.212.247.80' `
                 '^[A-Za-z0-9][A-Za-z0-9._\-]*$' 'a hostname or IP address'
 $User       = Resolve-Setting $User       'DEPLOY_USER' 'SSH user'             'root' `
                 '^[A-Za-z0-9._\-]+$' 'a Linux username'

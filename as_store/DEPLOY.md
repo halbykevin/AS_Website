@@ -105,8 +105,8 @@ The full local dump (schema **and** all products/categories/brands/settings) is 
 `as_store/db/as_store-full-2026-07-03.sql` (gitignored — transfer it by hand):
 
 ```bash
-scp as_store/db/as_store-full-2026-07-03.sql  root@95.217.2.105:/tmp/
-scp -r as_store/server/uploads                root@95.217.2.105:/opt/as-store-api/uploads
+scp as_store/db/as_store-full-2026-07-03.sql  root@173.212.247.80:/tmp/
+scp -r as_store/server/uploads                root@173.212.247.80:/opt/as-store-api/uploads
 ```
 
 On the VPS:
@@ -148,7 +148,7 @@ After this, never run these by hand again — use `npm run deploy`.
 
 ## 5. DNS + SSL for the API subdomain
 
-- **Vercel DNS**: add an **A record** `store-api` → `95.217.2.105`.
+- **Vercel DNS**: add an **A record** `store-api` → `173.212.247.80`.
 - **ISPmanager → Sites**: create `store-api.as.com.lb` as a **reverse proxy** to
   `http://127.0.0.1:8081`, then issue its **Let's Encrypt** certificate.
   (Nginx alternative: a server block that `proxy_pass http://127.0.0.1:8081;` +

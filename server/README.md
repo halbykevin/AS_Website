@@ -176,7 +176,7 @@ pm2 startup             # run the line it prints, so it survives reboots
 
 ### 4. Point the API subdomain at the VPS (DNS in Vercel)
 In your **Vercel dashboard → Domains/DNS**, add an **A record**:
-`api` → `95.217.2.105` (your VPS IP).
+`api` → `173.212.247.80` (your VPS IP).
 
 ### 5. Expose it on HTTPS (ISPmanager)
 In **ISPmanager → Sites**, create `api.yourdomain.com` as a **reverse proxy** to

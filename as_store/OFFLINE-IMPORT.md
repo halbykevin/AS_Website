@@ -275,7 +275,7 @@ Re-run it to retry anything that failed — finished files are skipped.
 
 ```powershell
 $key = "C:\Users\Admin\.ssh\id_ed25519"
-$vps = "root@95.217.2.105"
+$vps = "root@173.212.247.80"
 
 tar -czf run\stage.tar.gz -C run\stage .
 scp -i $key run\stage.tar.gz run\products.json "${vps}:/tmp/"
