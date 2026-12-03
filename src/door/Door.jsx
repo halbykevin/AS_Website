@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { GATE, Offline, SignedOut, classify, doorClient, login, session, store } from './doorClient.js'
 import { signal, startCamera, unlockSound } from './camera.js'
+import { codeGate } from './codeGate.js'
 
 // The door scanner — www.as.com.lb/door, on a staff phone at the entrance.
 //
@@ -152,16 +153,21 @@ function Scanner({ current, onOut }) {
   const [queued, setQueued] = useState(() => client.queued())
   const [shown, setShown] = useState(null) // the result filling the screen
   const [recent, setRecent] = useState([])
-  const [camera, setCamera] = useState('off') // off | starting | on | denied | none
+  const [camera, setCamera] = useState('off') // off | starting | on | denied | none | failed
   const [facing, setFacing] = useState('environment')
   const [typed, setTyped] = useState('')
   const [preview, setPreview] = useState(null) // a typed ticket number, looked up
   const [banner, setBanner] = useState('')
+  const [held, setHeld] = useState(false) // a code just checked is still in front of the camera
 
   const videoRef = useRef(null)
+  const fieldRef = useRef(null)
   const stopRef = useRef(null)
-  const busy = useRef(false)
-  const lastSeen = useRef({ text: '', at: 0 })
+  const checking = useRef(false)
+  const gate = useMemo(() => codeGate(), [])
+  const heldRef = useRef(false)
+  const fromField = useRef(false) // the last code came from the box (a handheld scanner)
+  const resumeCamera = useRef(false)
   const shownRef = useRef(null)
   const hideTimer = useRef(0)
   const listAt = useRef(0)
@@ -172,7 +178,7 @@ function Scanner({ current, onOut }) {
   }
 
   function show(r) {
-    const entry = { ...r, id: `${Date.now()}-${Math.random()}`, at: new Date().toISOString() }
+    const entry = { ...r, id: `${Date.now()}-${Math.random()}`, at: new Date().toISOString(), shownAt: Date.now() }
     shownRef.current = entry
     setShown(entry)
     setRecent((list) => [entry, ...list].slice(0, 20))
@@ -184,6 +190,14 @@ function Scanner({ current, onOut }) {
     clearTimeout(hideTimer.current)
     shownRef.current = null
     setShown(null)
+    // Tapping the answer away moves focus off the ticket box, and a handheld
+    // scanner types wherever focus is: put it back, or the next scan is lost.
+    if (fromField.current) fieldRef.current?.focus({ preventScroll: true })
+  }
+  function setHolding(on) {
+    if (heldRef.current === on) return
+    heldRef.current = on
+    setHeld(on)
   }
 
   /** Decide a ticket: online if we can, from the phone's list if we can't. */
@@ -205,38 +219,100 @@ function Scanner({ current, onOut }) {
     show(out)
   }
 
-  // Every frame with a code in it lands here. The same code is ignored for as
-  // long as it stays in view, so a ticket held up a few seconds is read once.
-  const onText = useRef(null)
-  onText.current = (text) => {
+  // Every frame the camera looks at lands here, with the codes in it (often
+  // none). codeGate.js decides which one, if any, to check — a ticket held up
+  // for a while is read once, the next one is read as soon as the screen is
+  // free, and the same one shown again is checked again.
+  const onCodes = useRef(null)
+  onCodes.current = (codes) => {
     const now = Date.now()
-    const seen = lastSeen.current
-    if (seen.text === text && now - seen.at < 6000) {
-      seen.at = now
-      return
-    }
-    lastSeen.current = { text, at: now }
-    if (shownRef.current || busy.current) return
-    const input = classify(text)
+    const up = shownRef.current
+    // A green answer gives way to the next guest's ticket after a second; any
+    // other answer stays until it times out or is tapped — a refusal has to
+    // be seen.
+    const busy = checking.current || Boolean(up && !(up.result === 'admitted' && now - up.shownAt >= 1000))
+    const code = gate.offer(codes, now, { busy })
+    setHolding(!code && !up && gate.holding(now))
+    if (!code) return
+    fromField.current = false
+    const input = classify(code)
     if (!input.code) return show({ result: 'unknown' })
-    busy.current = true
+    checking.current = true
     decide(input).finally(() => {
-      busy.current = false
+      checking.current = false
     })
   }
 
   async function startScanning(mode = facing) {
     unlockSound()
     stopRef.current?.()
+    stopRef.current = null
     setCamera('starting')
     try {
-      stopRef.current = await startCamera(videoRef.current, (t) => onText.current(t), { facingMode: mode })
+      stopRef.current = await startCamera(videoRef.current, (codes) => onCodes.current(codes), {
+        facingMode: mode,
+        onEnded: () => cameraLost.current(),
+      })
       setCamera('on')
     } catch (err) {
-      setCamera(err?.name === 'NotAllowedError' ? 'denied' : 'none')
+      const name = err?.name
+      setCamera(name === 'NotAllowedError' ? 'denied' : ['NotFoundError', 'NotSupportedError', 'OverconstrainedError'].includes(name) ? 'none' : 'failed')
     }
   }
   useEffect(() => () => stopRef.current?.(), [])
+
+  // The system took the camera away — another app, a call, the phone locking.
+  // Start it again as soon as this page is in front, instead of leaving a
+  // frozen picture that looks as if it's still scanning.
+  const cameraLost = useRef(null)
+  const autoStartedAt = useRef(0)
+  cameraLost.current = () => {
+    stopRef.current?.()
+    stopRef.current = null
+    setHolding(false)
+    // Once, not in a loop: a camera that dies again straight away is left to
+    // the button, with a message saying so.
+    if (Date.now() - autoStartedAt.current < 10_000) return setCamera('failed')
+    setCamera('off')
+    if (document.visibilityState === 'visible') restartCamera.current()
+    else resumeCamera.current = true
+  }
+  const restartCamera = useRef(null)
+  restartCamera.current = () => {
+    autoStartedAt.current = Date.now()
+    startScanning()
+  }
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible' || !resumeCamera.current) return
+      resumeCamera.current = false
+      restartCamera.current()
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])
+
+  // Keep the screen on while scanning: a phone that locks between guests
+  // loses its camera, and the next guest waits while it's unlocked again.
+  useEffect(() => {
+    if (camera !== 'on' || !navigator.wakeLock) return
+    let alive = true
+    let lock = null
+    const take = () => {
+      if (document.visibilityState !== 'visible') return
+      navigator.wakeLock
+        .request('screen')
+        .then((l) => (alive ? (lock = l) : l.release()))
+        .catch(() => {}) // low battery mode, or not allowed: scanning works anyway
+    }
+    take()
+    document.addEventListener('visibilitychange', take) // the system drops it when the page is hidden
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', take)
+      lock?.release().catch(() => {})
+    }
+  }, [camera])
 
   // Every 15 seconds, and the moment the phone says it's back online: send
   // what was admitted offline, refresh the counts, and keep the guest list at
@@ -297,6 +373,7 @@ function Scanner({ current, onOut }) {
     e.preventDefault()
     const input = classify(typed)
     setTyped('')
+    fromField.current = Boolean(input.code)
     if (input.code) return decide(input)
     if (!input.serial) return show({ result: 'unknown' })
     try {
@@ -395,6 +472,25 @@ function Scanner({ current, onOut }) {
           {camera === 'on' ? (
             <>
               <div className="pointer-events-none absolute inset-[18%] rounded-3xl border-4 border-white/70 shadow-[0_0_0_999px_rgba(0,0,0,0.35)]" />
+              {held && (
+                // Silence with a ticket in view would look like a broken scanner.
+                <div className="absolute inset-x-2 top-2 flex items-center justify-between gap-2 rounded-2xl bg-black/75 py-2 pl-3 pr-2 sm:inset-x-3 sm:top-3 sm:pl-4">
+                  <p className="min-w-0 text-sm font-semibold leading-tight">
+                    Already checked
+                    <span className="block text-xs font-medium text-white/60">Still in view</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      gate.reset()
+                      setHolding(false)
+                    }}
+                    className="shrink-0 rounded-full bg-white px-3 py-2 text-xs font-bold text-neutral-900 sm:px-4"
+                  >
+                    Check it again
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -415,6 +511,9 @@ function Scanner({ current, onOut }) {
                 </p>
               )}
               {camera === 'none' && <p className="text-sm text-white/70">No camera here — type ticket numbers below, or use a handheld scanner.</p>}
+              {camera === 'failed' && (
+                <p className="text-sm text-white/70">The camera couldn’t start. Close any other app that’s using it, then try again.</p>
+              )}
               <button
                 type="button"
                 onClick={() => startScanning()}
@@ -429,6 +528,7 @@ function Scanner({ current, onOut }) {
 
         <form onSubmit={submitTyped} className="mt-4 flex gap-2">
           <input
+            ref={fieldRef}
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             placeholder="Ticket number, e.g. AST-K7M3Q9XP"

@@ -9,11 +9,14 @@
 const EVERY_MS = 120
 
 /**
- * Start the camera into `video` and call `onText` with every code it reads.
- * Resolves with a stop() function. Throws if there is no camera, or the
- * browser was refused permission — the caller says which.
+ * Start the camera into `video` and call `onCodes` with the codes in every
+ * frame it looks at — an empty list when there are none, which is how the
+ * scanner knows a ticket has been taken away. Resolves with a stop() function.
+ * `onEnded` is called if the system takes the camera away (another app, the
+ * phone locking). Throws if there is no camera, or the browser was refused
+ * permission — the caller says which.
  */
-export async function startCamera(video, onText, { facingMode = 'environment' } = {}) {
+export async function startCamera(video, onCodes, { facingMode = 'environment', onEnded } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw Object.assign(new Error('No camera here'), { name: 'NotSupportedError' })
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
@@ -23,6 +26,13 @@ export async function startCamera(video, onText, { facingMode = 'environment' } 
   video.muted = true
   video.srcObject = stream
   await video.play().catch(() => {})
+
+  let stopped = false
+  for (const track of stream.getVideoTracks()) {
+    track.addEventListener('ended', () => {
+      if (!stopped) onEnded?.()
+    })
+  }
 
   let detector = null
   if ('BarcodeDetector' in window) {
@@ -37,25 +47,31 @@ export async function startCamera(video, onText, { facingMode = 'environment' } 
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
 
-  let stopped = false
   let timer = 0
   async function look() {
     if (stopped) return
     try {
+      // The system can pause a camera video and not resume it (iOS does after
+      // a call, Control Center, the lock screen). A paused video keeps handing
+      // over its last frame, and reading that one frame forever looks exactly
+      // like a scanner that has stopped working.
+      if (video.paused) video.play().catch(() => {})
       if (video.readyState >= 2 && video.videoWidth) {
-        let text = ''
+        let codes
         if (detector) {
-          const found = await detector.detect(video)
-          text = found[0]?.rawValue || ''
+          // Every code in view, not just the first: with two tickets on one
+          // screen, the first may be the one that was just admitted.
+          codes = (await detector.detect(video)).map((f) => f.rawValue).filter(Boolean)
         } else {
           const w = Math.min(640, video.videoWidth)
           const h = Math.round((video.videoHeight * w) / video.videoWidth)
           canvas.width = w
           canvas.height = h
           ctx.drawImage(video, 0, 0, w, h)
-          text = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data || ''
+          const text = jsQR(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data
+          codes = text ? [text] : []
         }
-        if (text && !stopped) onText(text)
+        if (!stopped) onCodes(codes)
       }
     } catch {
       /* a frame that couldn't be read; try the next */

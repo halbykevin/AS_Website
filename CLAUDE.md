@@ -1037,7 +1037,16 @@ the owner will refine the details.
     phone, never hidden. The same admit re-sent (a lost answer, or two syncs racing) is a repeat,
     not a conflict; the page also runs one sync at a time.
   - Camera: `BarcodeDetector` where the browser has it (Chrome/Android), else **jsQR** on a
-    downscaled frame, lazy-loaded (iPhone). Read ~8×/s; a code held in view is read once.
+    downscaled frame, lazy-loaded (iPhone). Read ~8×/s. **Which code gets checked is
+    [codeGate.js](src/door/codeGate.js)** (tested: `node --test "src/door/*.test.js"`): a code
+    held in view is checked once, and again after 3 s out of view or on **Check it again** (a hint
+    over the camera says why it's silent). A code seen while an answer is on screen is **not**
+    remembered. Remembering it was the "first scan works, the second needs a refresh" bug, fixed
+    2026-12-03. A green ADMIT gives way to the next ticket after 1 s; a refusal stays until it
+    times out or is tapped. A paused camera video is resumed, a camera the system ends is
+    restarted, and the screen is kept awake while scanning. Tapping an answer away puts focus
+    back in the ticket box when the last code came from it, because a handheld scanner types
+    wherever focus is.
   - Every scan of every outcome is a `ticket_scans` row (method `scan | manual | offline |
     manual-offline | undo`). Hand-marked "sold" seats have no tickets, so nobody can scan in on
     them — sell them at the counter first.
